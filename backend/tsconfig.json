@@ -2,9 +2,16 @@
   "compilerOptions": {
     "target": "ES2022",
     "module": "CommonJS",
+
     "rootDir": "./src",
     "outDir": "./dist",
+
     "strict": true,
-    "esModuleInterop": true
+    "esModuleInterop": true,
+
+    "baseUrl": "./",
+    "paths": {
+      "@prisma/client": ["generated/prisma"]
+    }
   }
 }
