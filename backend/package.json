@@ -5,9 +5,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "tsx src/index.ts",
+    "dev": "tsx watch --env-file=.env.example src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "node --env-file=.env.example dist/index.js",
     "test": "node --env-file=.env.example --import tsx --test test/**/*.ts"
   },
   "keywords": [],
@@ -20,12 +20,14 @@
     "@types/node": "^26.4.0",
     "@types/pg": "^8.23.1",
     "dotenv": "^17.4.2",
+    "prettier": "^3.9.6",
     "prisma": "^7.10.0",
     "tsx": "^4.23.12"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
+    "axios": "^1.20.0",
     "bcrypt": "^6.0.0",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",

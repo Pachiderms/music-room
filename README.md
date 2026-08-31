@@ -38,7 +38,7 @@ Une suite complète de tests automatisés a été implémentée avec le test run
 * Traitement dynamique des erreurs avec logs explicites dans la console en cas de régression.
 
 ---
-
+ 
 ### Prise en main & Commandes (`Makefile`)
 
 Un `Makefile` est mis à disposition à la racine pour automatiser l'installation, le lancement des conteneurs et les migrations.
