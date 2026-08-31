@@ -12,16 +12,52 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  emailVerified Boolean @default(false)
-  passwordHash String?
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+enum Provider {
+  SPOTIFY
+  YOUTUBE
+  SOUNDCLOUD
+  YOUTUBEMUSIC
+  LOCAL
+}
 
-  playlists Playlist[]
+enum PlaylistMemberRole {
+  OWNER
+  COLLABORATOR
+  VOTER
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  passwordHash  String?
+  name          String
+  location      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  ownedPlaylists Playlist[]       @relation("PlaylistOwner")
+  collaborations PlaylistMember[]
+  addedItems     PlaylistItem[]
+  votes          MusicTrackVote[]
+}
+
+model MusicTrack {
+  id            String   @id @default(uuid())
+  title         String
+  artist        String
+  album         String?
+  duration      Int
+  provider      Provider
+  providerId    String
+  url           String
+  coverImageUrl String?
+  createdAt     DateTime @default(now())
+
+  playlistItems PlaylistItem[]
+
+  @@unique([providerId, provider])
 }
 
 model Playlist {
@@ -29,6 +65,49 @@ model Playlist {
   title     String
   isPublic  Boolean  @default(true)
   ownerId   String
-  owner     User     @relation(fields: [ownerId], references: [id])
+  owner     User     @relation("PlaylistOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
+  members   PlaylistMember[]
+  items     PlaylistItem[]
+}
+
+model PlaylistMember {
+  id         String   @id @default(uuid())
+  playlistId String
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       PlaylistMemberRole   @default(COLLABORATOR)
+  joinedAt   DateTime @default(now())
+
+  @@unique([playlistId, userId])
+}
+
+model PlaylistItem {
+  id         String     @id @default(uuid())
+  playlistId String
+  playlist   Playlist   @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  trackId    String
+  track      MusicTrack @relation(fields: [trackId], references: [id])
+  
+  position   Int
+  addedById  String
+  addedBy    User       @relation(fields: [addedById], references: [id])
+  
+  votes      MusicTrackVote[]
+  createdAt  DateTime   @default(now())
+
+  @@index([playlistId, position])
+}
+
+model MusicTrackVote {
+  id        String       @id @default(uuid())
+  itemId    String
+  item      PlaylistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@unique([itemId, userId])
 }

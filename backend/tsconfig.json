@@ -13,5 +13,7 @@
     "paths": {
       "@prisma/client": ["generated/prisma"]
     }
-  }
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist"]
 }
