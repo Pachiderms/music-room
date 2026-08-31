@@ -4,7 +4,7 @@ install:
 	npm install
 
 generate:
-	npx prisma generate
+	cd backend && npx prisma generate
 
 up:
 	docker compose up -d
