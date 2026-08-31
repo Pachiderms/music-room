@@ -13,6 +13,7 @@ datasource db {
 }
 
 enum Provider {
+  DEEZER
   SPOTIFY
   YOUTUBE
   SOUNDCLOUD
