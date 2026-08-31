@@ -9,11 +9,24 @@ generate:
 	cd backend && npx prisma generate
 
 migrate: up
-	cd backend && npx prisma migrate dev --url=postgresql://root:password123@localhost:5432/musicroom?schema=public
+	cd backend && npx prisma migrate dev
 	cd backend && npx prisma generate
 
 up:
 	docker compose up -d
+
+
+# Lance le serveur en mode développement (avec tsx watch)
+dev: up
+	cd backend && npm run dev
+
+# Lance le serveur en mode production (build TS puis Node)
+start: up
+	cd backend && npm run build && npm start
+
+
+test: up
+	cd backend && npm test
 
 down:
 	docker compose down
@@ -26,4 +39,4 @@ clean:
 
 re: clean all
 
-.PHONY: all install generate up down logs clean re
+.PHONY: all install generate migrate up dev start test down logs clean re
