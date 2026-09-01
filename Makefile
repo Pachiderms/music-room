@@ -12,6 +12,9 @@ migrate: up
 	cd backend && npx prisma migrate dev
 	cd backend && npx prisma generate
 
+validate:
+	cd backend && npx prisma validate
+
 up:
 	docker compose up -d
 
@@ -39,4 +42,4 @@ clean:
 
 re: clean all
 
-.PHONY: all install generate migrate up dev start test down logs clean re
+.PHONY: all install generate migrate validate up dev start test down logs clean re
