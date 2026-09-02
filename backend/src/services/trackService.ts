@@ -7,17 +7,23 @@ export class TrackService {
     return DeezerService.searchTracks(query);
   }
 
-  // Sauvegarde un morceau en BDD s'il n'existe pas encore (Upsert)
+  // Sauvegarde un morceau en DB s'il n'existe pas encore (Upsert)
   static async findOrCreateTrack(data: ExternalTrackDTO) {
-    return prisma.musicTrack.upsert({
+    const existingTrack = await prisma.musicTrack.findUnique({
       where: {
         providerId_provider: {
           providerId: data.providerId,
           provider: data.provider,
         },
       },
-      update: {},
-      create: {
+    });
+
+    if (existingTrack) {
+      return existingTrack;
+    }
+
+    return prisma.musicTrack.create({
+      data: {
         title: data.title,
         artist: data.artist,
         album: data.album,
