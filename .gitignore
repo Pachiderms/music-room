@@ -1,4 +1,47 @@
+# Dependencies
 node_modules/
-dist/
+
+# Environment
 .env
+.env*.local
+
+# Build
+dist/
+web-build/
+
+# Prisma
 generated/
+
+# Expo
+.expo/
+expo-env.d.ts
+
+# Generated native projects
+ios/
+android/
+
+# TypeScript
+*.tsbuildinfo
+
+# Debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# OS
+.DS_Store
+
+# Native secrets / certificates
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# Native temporary files
+.kotlin/
+*.orig.*
