@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Button,
   StyleSheet,
@@ -8,29 +7,28 @@ import {
   View,
   Platform,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NavigationContainer } from "@react-navigation/native";
-import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import {
+  createNativeStackNavigator,
+  NativeStackScreenProps,
+} from "@react-navigation/native-stack";
 
 import {
   PlaylistScreen,
   RootStackParamList,
 } from "./src/screens/PlaylistScreen";
 
+import { API_URL } from "./src/config";
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-// 1. Définition du composant HomeScreen (Connexion)
 type HomeScreenProps = NativeStackScreenProps<RootStackParamList, "Home">;
 
 function HomeScreen({ navigation }: HomeScreenProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
-
-  const API_URL =
-    Platform.OS === "android"
-      ? "http://10.0.2.2:3000"
-      : "http://localhost:3000";
 
   async function login() {
     try {
@@ -52,14 +50,17 @@ function HomeScreen({ navigation }: HomeScreenProps) {
         return;
       }
 
-      await AsyncStorage.setItem("authToken", data.token);
+      if (data.token) {
+        await AsyncStorage.setItem("authToken", data.token);
+      }
 
       setMessage("Login successful");
+
       navigation.navigate("Playlist", {
         playlistId: "809790bb-d9db-43d7-b718-9d848c1a2d9e",
       });
     } catch (error) {
-      console.log(error);
+      console.log("Erreur de connexion:", error);
       setMessage("Connection failed");
     }
   }
@@ -91,7 +92,6 @@ function HomeScreen({ navigation }: HomeScreenProps) {
   );
 }
 
-// 2. Configuration du Linking pour l'accès Web via l'URL
 const linking = {
   prefixes: ["http://localhost:8081", "myApp://"],
   config: {
@@ -102,7 +102,6 @@ const linking = {
   },
 };
 
-// 3. Composant principal App avec la Navigation
 export default function App() {
   return (
     <NavigationContainer linking={linking}>

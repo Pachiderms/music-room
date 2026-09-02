@@ -32,7 +32,15 @@ export class PlaylistController {
   static async delete(req: Request, res: Response) {
     try {
       const { playlistId } = req.params;
-      const userId = (req as any).user.userId;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
 
       await PlaylistService.deletePlaylist(String(playlistId), String(userId));
       return res.status(200).json({ message: 'Playlist supprimée' });
@@ -130,7 +138,15 @@ export class PlaylistController {
     try {
       const { playlistId } = req.params;
       const trackData = req.body;
-      const userId = (req as any).user.userId;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
 
       const track = await TrackService.findOrCreateTrack(trackData);
       const item = await PlaylistService.addTrackToPlaylist(
@@ -179,7 +195,7 @@ export class PlaylistController {
 
       getIO()
         .to(`playlist:${playlistId}`)
-        .emit('track_rmoved', {
+        .emit('track_removed', {
           playlistId: String(playlistId),
           trackId: String(trackId),
         });
@@ -206,26 +222,34 @@ export class PlaylistController {
         });
       }
 
-      const { hasReordered, items } = await PlaylistService.addVoteToTrack(
+      const result = await PlaylistService.addVoteToTrack(
         String(playlistId),
         String(itemId),
         String(userId),
       );
 
-      getIO().to(`playlist:${playlistId}`).emit('add_vote_to_track', {
-        playlistId,
-        itemId,
-        userId,
-      });
-
-      if (hasReordered) {
-        getIO().to(`playlist:${playlistId}`).emit('track_reordered', {
+      if (!result?.hasRemoved) {
+        getIO().to(`playlist:${playlistId}`).emit('add_vote_to_track', {
           playlistId,
-          items,
+          itemId,
+          userId,
+        });
+      } else {
+        getIO().to(`playlist:${playlistId}`).emit('remove_vote_from_track', {
+          playlistId,
+          itemId,
+          userId,
         });
       }
 
-      return res.status(200).json({ success: true, items });
+      if (result?.hasReordered) {
+        getIO().to(`playlist:${playlistId}`).emit('track_reordered', {
+          playlistId,
+          items: result.items,
+        });
+      }
+
+      return res.status(200).json({ success: true, items: result?.items });
     } catch (error: any) {
       console.error(
         "Détail de l'erreur lors de l'ajout du vote au morceau :",
@@ -233,10 +257,13 @@ export class PlaylistController {
       );
       if (error.code === 'P2002' || error.code === 'P2034') {
         return res.status(409).json({
+          success: false,
           error: 'Opération simultanée détectée, veuillez réessayer.',
         });
       }
-      return res.status(500).json({ error: 'Erreur lors du vote' });
+      return res
+        .status(500)
+        .json({ success: false, error: 'Erreur lors du vote' });
     }
   }
 
@@ -254,7 +281,11 @@ export class PlaylistController {
         });
       }
 
-      await PlaylistService.removeVoteFromTrack(String(itemId), String(userId));
+      const result = await PlaylistService.removeVoteFromTrack(
+        String(playlistId),
+        String(itemId),
+        String(userId),
+      );
 
       getIO()
         .to(`playlist:${playlistId}`)
@@ -264,11 +295,21 @@ export class PlaylistController {
           userId: String(userId),
         });
 
-      return res.status(200).json({ message: 'Vote supprimé' });
+      if (result?.hasReordered) {
+        getIO()
+          .to(`playlist:${playlistId}`)
+          .emit('track_reordered', {
+            playlistId: String(playlistId),
+            items: result.items,
+          });
+      }
+
+      return res.status(200).json({ success: true, items: result?.items });
     } catch (error) {
-      return res
-        .status(500)
-        .json({ error: 'Erreur lors de la suppression du vote' });
+      return res.status(500).json({
+        success: false,
+        error: 'Erreur lors de la suppression du vote',
+      });
     }
   }
 

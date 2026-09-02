@@ -6,7 +6,7 @@ let io: Server | null = null;
 export const initSocket = (httpServer: HTTPServer): Server => {
   io = new Server(httpServer, {
     cors: {
-      origin: ['http://localhost:8081', 'http://localhost:19006'],
+      origin: true,
       methods: ['GET', 'POST'],
     },
   });
@@ -56,7 +56,7 @@ export const initSocket = (httpServer: HTTPServer): Server => {
     });
   });
 
-  io.on('track_rmoved', (playlistId: string, trackId: string) => {
+  io.on('track_removed', (playlistId: string, trackId: string) => {
     io?.to(`playlist:${playlistId}`).emit('track_removed', {
       playlistId,
       trackId,

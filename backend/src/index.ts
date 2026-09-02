@@ -12,15 +12,11 @@ const app = express();
 
 app.use(
   cors({
-    origin: [
-      'http://localhost:8081',
-      'http://localhost:19006',
-      'http://localhost:3000',
-    ],
+    origin: true,
     credentials: true,
   }),
 );
-const port = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
@@ -36,8 +32,8 @@ const httpServer = createServer(app);
 initSocket(httpServer);
 
 // On lance httpServer et NON app.listen()
-httpServer.listen(port, () => {
-  console.log(`Backend running on port ${port}`);
+httpServer.listen({ port: PORT, host: '0.0.0.0' }, () => {
+  console.log(`Backend running on port ${PORT}`);
 });
 
 httpServer.on('add_vote_to_track', (playlistId: string, trackId: string) => {
@@ -64,6 +60,6 @@ httpServer.on('track_added', (playlistId: string, trackId: string) => {
   console.log(`Morceau ${trackId} ajouté à la playlist ${playlistId}`);
 });
 
-httpServer.on('track_rmoved', (playlistId: string, trackId: string) => {
+httpServer.on('track_removed', (playlistId: string, trackId: string) => {
   console.log(`Morceau ${trackId} retiré de la playlist ${playlistId}`);
 });
