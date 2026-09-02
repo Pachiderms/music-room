@@ -143,12 +143,72 @@ export class PlaylistService {
         where: { itemId_userId: { itemId, userId } },
       });
 
+      let hasRemoved = false;
+
+      if (existingVote) {
+        await tx.musicTrackVote.delete({
+          where: { itemId_userId: { itemId, userId } },
+        });
+        hasRemoved = true;
+      } else {
+        await tx.musicTrackVote.create({ data: { itemId, userId } });
+      }
+
+      const currentItems = await tx.playlistItem.findMany({
+        where: { playlistId },
+        select: { id: true, position: true },
+      });
+
+      const sortedItems = await tx.playlistItem.findMany({
+        where: { playlistId },
+        include: { track: true, votes: true },
+        orderBy: [{ votes: { _count: 'desc' } }, { createdAt: 'asc' }],
+      });
+
+      let hasReordered = false;
+
+      for (let index = 0; index < sortedItems.length; index++) {
+        const item = sortedItems[index];
+        const newPosition = index + 1;
+        const oldPosition = currentItems.find(
+          (i) => i.id === item.id,
+        )?.position;
+
+        if (oldPosition !== newPosition) {
+          hasReordered = true;
+
+          await tx.playlistItem.update({
+            where: { id: item.id },
+            data: { position: newPosition },
+          });
+          item.position = newPosition;
+        }
+      }
+
+      return {
+        hasRemoved,
+        hasReordered,
+        items: sortedItems,
+      };
+    });
+  }
+
+  static async removeVoteFromTrack(
+    playlistId: string,
+    itemId: string,
+    userId: string,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      const existingVote = await tx.musicTrackVote.findUnique({
+        where: { itemId_userId: { itemId, userId } },
+      });
+
       if (existingVote) {
         await tx.musicTrackVote.delete({
           where: { itemId_userId: { itemId: existingVote.itemId, userId } },
         });
       } else {
-        await tx.musicTrackVote.create({ data: { itemId, userId } });
+        throw new Error('Vote not found');
       }
 
       const currentItems = await tx.playlistItem.findMany({
@@ -186,17 +246,6 @@ export class PlaylistService {
         hasReordered,
         items: sortedItems,
       };
-    });
-  }
-
-  static async removeVoteFromTrack(itemId: string, userId: string) {
-    return prisma.musicTrackVote.delete({
-      where: {
-        itemId_userId: {
-          itemId,
-          userId,
-        },
-      },
     });
   }
 

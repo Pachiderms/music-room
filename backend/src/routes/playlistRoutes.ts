@@ -7,7 +7,7 @@ const router = Router();
 router.use(AuthMiddleware.auth);
 
 router.post('/', PlaylistController.create);
-router.post('/:playlistId/tracks', PlaylistController.addTrack);
+router.post('/:playlistId/items', PlaylistController.addTrack);
 router.post(
   '/:playlistId/items/:itemId/vote',
   PlaylistController.addVoteToTrack,
