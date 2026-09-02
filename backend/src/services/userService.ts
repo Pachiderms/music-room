@@ -37,22 +37,29 @@ export class UserService {
   }
 
   static async loginUser(email: string, password: string) {
-    const user = await prisma.user.findUnique({
-      where: { email },
-    });
+    try {
+      const user = await prisma.user.findUnique({
+        where: { email },
+      });
 
-    if (!user || !user.passwordHash) {
-      throw new Error('Email ou mot de passe incorrect.');
+      if (!user || !user.passwordHash) {
+        throw new Error('Email ou mot de passe incorrect.');
+      }
+
+      const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+      if (!isPasswordValid) {
+        throw new Error('Email ou mot de passe incorrect.');
+      }
+
+      const token = await this.generateJWT(user.id);
+
+      return token;
+    } catch (error) {
+      console.error("Erreur lors de la connexion de l'utilisateur:", error);
+      throw new Error(
+        'Erreur lors de la connexion. Veuillez réessayer plus tard.',
+      );
     }
-
-    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-    if (!isPasswordValid) {
-      throw new Error('Email ou mot de passe incorrect.');
-    }
-
-    const token = await this.generateJWT(user.id);
-
-    return token;
   }
 
   static async generateJWT(userId: string) {
