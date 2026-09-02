@@ -16,7 +16,7 @@ generate:
 	cd backend && npx prisma generate
 
 migrate: up
-	cd backend && npx prisma migrate dev
+	cd backend && npx prisma migrate dev --url "postgresql://root:password123@localhost:5432/musicroom?schema=public" --name init
 	cd backend && npx prisma generate
 
 validate:
