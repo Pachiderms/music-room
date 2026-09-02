@@ -2,8 +2,15 @@ COMPOSE = docker compose
 
 all: install generate up
 
-install:
+install-backend:
 	cd backend && npm install
+
+install-mobile:
+	cd mobile && npm install
+
+install-all:
+	cd backend && npm install
+	cd mobile && npm install
 
 generate:
 	cd backend && npx prisma generate
@@ -15,31 +22,37 @@ migrate: up
 validate:
 	cd backend && npx prisma validate
 
+# Démarre la base de données uniquement
 up:
-	docker compose up -d
+	$(COMPOSE) up -d postgres
 
+# Démarre la base ET build/lance le backend dans Docker
+up-all:
+	$(COMPOSE) up -d --build
 
-# Lance le serveur en mode développement (avec tsx watch)
+# Mode développement local (base dans Docker + serveur Node hôte avec tsx watch)
 dev: up
 	cd backend && npm run dev
 
-# Lance le serveur en mode production (build TS puis Node)
+# Mode production local (compilation TS puis exécution Node hors Docker)
 start: up
 	cd backend && npm run build && npm start
 
-
+# Exécution des tests automatisés
 test: up
 	cd backend && npm test
 
 down:
-	docker compose down
+	$(COMPOSE) down
 
+# Logs de l'ensemble de la stack Docker (PostgreSQL + Backend)
 logs:
-	docker compose logs -f
+	$(COMPOSE) logs -f
 
+# Nettoyage complet (conteneurs + volumes anonymes)
 clean:
-	docker compose down
+	$(COMPOSE) down -v
 
 re: clean all
 
-.PHONY: all install generate migrate validate up dev start test down logs clean re
+.PHONY: all install generate migrate validate up up-all dev start test down logs clean re
