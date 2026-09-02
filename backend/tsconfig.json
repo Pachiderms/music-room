@@ -9,9 +9,10 @@
     "strict": true,
     "esModuleInterop": true,
 
-    "baseUrl": "./",
     "paths": {
-      "@prisma/client": ["generated/prisma"]
+      "@prisma/client": ["./generated/prisma"],
+      "@prisma/client/*": ["./generated/prisma/*"],
+      "*": ["./src/*"],
     }
   },
   "include": ["src"],
