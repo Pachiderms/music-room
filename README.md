@@ -102,17 +102,8 @@ npm install
 En environnement WSL2, exécutez la redirection de ports ADB vers Windows dans un terminal puis démarrez Expo :
 
 ```bash
-# Redirection des ports ADB pour l'émulateur Android (si applicable)
-/mnt/c/Users/<VotreUser>/AppData/Local/Android/Sdk/platform-tools/adb.exe reverse tcp:3000 tcp:3000
-/mnt/c/Users/<VotreUser>/AppData/Local/Android/Sdk/platform-tools/adb.exe reverse tcp:8081 tcp:8081
-
-# Cette commande peut être nécessaire sous WSL2 (à run dans le powershell windows en tant qu'admin)
-New-NetFirewallRule -DisplayName "Expo Ngrok WSL2" -Direction Inbound -Protocol TCP -Action Allow
-
-# Lancement d'Expo avec nettoyage du cache
 cd mobile
-REACT_NATIVE_PACKAGER_HOSTNAME=localhost npx expo start --host lan -c
-
+npm start # execute npx expo start --port 8081 --host localhost
 ```
 
 - Appuyez sur **`w`** pour ouvrir l'application dans votre navigateur Web (`http://localhost:8081`).
@@ -120,20 +111,10 @@ REACT_NATIVE_PACKAGER_HOSTNAME=localhost npx expo start --host lan -c
 
 ##### Démarrage sur appareil mobile physique (Wi-Fi LAN)
 
-Pour tester directement sur un smartphone via l'application **Expo Go**, spécifiez l'IP Wi-Fi de votre machine hôte Windows :
+''Pour tester directement sur un smartphone via l'application **Expo Go**
 
-```bash
-REACT_NATIVE_PACKAGER_HOSTNAME=<VOTRE_IP_WIFI_WINDOWS> npx expo start --host lan -c
-
-```
-
-##### Démarrage via Tunnel (Contournement des blocages réseau)
-
-Si vous rencontrez des problèmes d'accès réseau entre WSL2 et votre mobile/émulateur :
-
-```bash
-npm start # execute npx expo start --tunnel -c
-
+```text
+NOT IMPLEMENTED
 ```
 
 #### 3. Execution simultanée

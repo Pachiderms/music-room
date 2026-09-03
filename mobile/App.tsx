@@ -19,7 +19,7 @@ import {
   RootStackParamList,
 } from "./src/screens/PlaylistScreen";
 
-import { API_URL } from "./src/config";
+import { API_BASE_URL } from "./src/config";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -32,7 +32,7 @@ function HomeScreen({ navigation }: HomeScreenProps) {
 
   async function login() {
     try {
-      const response = await fetch(`${API_URL}/api/auth/login`, {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
