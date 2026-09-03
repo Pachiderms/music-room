@@ -170,7 +170,7 @@ export function PlaylistScreen({ route }: Props) {
   const [isModalVisible, setIsModalVisible] = useState(false);
 
   const handleSearchTracks = async () => {
-    if (!trackTitle) return;
+    if (!trackTitle && !trackArtist) return;
 
     try {
       const token = await AsyncStorage.getItem("authToken");
