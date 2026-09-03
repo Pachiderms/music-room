@@ -1,3 +1,4 @@
+import { error } from 'console';
 import prisma from '../prisma';
 
 export class PlaylistService {
@@ -139,19 +140,28 @@ export class PlaylistService {
     userId: string,
   ) {
     return prisma.$transaction(async (tx) => {
-      const existingVote = await tx.musicTrackVote.findUnique({
+      const existingVoteOnTrack = await tx.musicTrackVote.findUnique({
         where: { itemId_userId: { itemId, userId } },
       });
 
       let hasRemoved = false;
 
-      if (existingVote) {
+      if (existingVoteOnTrack) {
         await tx.musicTrackVote.delete({
           where: { itemId_userId: { itemId, userId } },
         });
         hasRemoved = true;
       } else {
-        await tx.musicTrackVote.create({ data: { itemId, userId } });
+        await tx.musicTrackVote.deleteMany({
+          where: {
+            playlistId,
+            userId,
+          },
+        });
+
+        await tx.musicTrackVote.create({
+          data: { playlistId, itemId, userId },
+        });
       }
 
       const currentItems = await tx.playlistItem.findMany({

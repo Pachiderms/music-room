@@ -69,18 +69,18 @@ model Playlist {
   owner     User     @relation("PlaylistOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
-  members   PlaylistMember[]
-  items     PlaylistItem[]
+  members PlaylistMember[]
+  items   PlaylistItem[]
 }
 
 model PlaylistMember {
-  id         String   @id @default(uuid())
+  id         String             @id @default(uuid())
   playlistId String
-  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  playlist   Playlist           @relation(fields: [playlistId], references: [id], onDelete: Cascade)
   userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role       PlaylistMemberRole   @default(COLLABORATOR)
-  joinedAt   DateTime @default(now())
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       PlaylistMemberRole @default(COLLABORATOR)
+  joinedAt   DateTime           @default(now())
 
   @@unique([playlistId, userId])
 }
@@ -91,24 +91,26 @@ model PlaylistItem {
   playlist   Playlist   @relation(fields: [playlistId], references: [id], onDelete: Cascade)
   trackId    String
   track      MusicTrack @relation(fields: [trackId], references: [id])
-  
-  position   Int
-  addedById  String
-  addedBy    User       @relation(fields: [addedById], references: [id])
-  
-  votes      MusicTrackVote[]
-  createdAt  DateTime   @default(now())
+
+  position  Int
+  addedById String
+  addedBy   User   @relation(fields: [addedById], references: [id])
+
+  votes     MusicTrackVote[]
+  createdAt DateTime         @default(now())
 
   @@index([playlistId, position])
 }
 
 model MusicTrackVote {
-  id        String       @id @default(uuid())
-  itemId    String
-  item      PlaylistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime     @default(now())
+  id         String       @id @default(uuid())
+  itemId     String
+  item       PlaylistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  playlistId String
+  createdAt  DateTime     @default(now())
 
   @@unique([itemId, userId])
+  @@unique([playlistId, userId])
 }
