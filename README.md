@@ -106,9 +106,12 @@ En environnement WSL2, exécutez la redirection de ports ADB vers Windows dans u
 /mnt/c/Users/<VotreUser>/AppData/Local/Android/Sdk/platform-tools/adb.exe reverse tcp:3000 tcp:3000
 /mnt/c/Users/<VotreUser>/AppData/Local/Android/Sdk/platform-tools/adb.exe reverse tcp:8081 tcp:8081
 
+# Cette commande peut être nécessaire sous WSL2 (à run dans le powershell windows en tant qu'admin)
+New-NetFirewallRule -DisplayName "Expo Ngrok WSL2" -Direction Inbound -Protocol TCP -Action Allow
+
 # Lancement d'Expo avec nettoyage du cache
 cd mobile
-npx expo start --host localhost -c
+REACT_NATIVE_PACKAGER_HOSTNAME=localhost npx expo start --host lan -c
 
 ```
 
