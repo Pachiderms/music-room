@@ -13,11 +13,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { io } from "socket.io-client";
 import { API_URL, API_BASE_URL } from "../config";
-
-export type RootStackParamList = {
-  Home: undefined;
-  Playlist: { playlistId: string };
-};
+import { RootStackParamList } from "../../App";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Playlist">;
 
@@ -54,15 +50,13 @@ export function PlaylistScreen({ route }: Props) {
     // Charger les pistes de la playlist
     const fetchPlaylistDetails = async () => {
       try {
-        const storedToken = await AsyncStorage.getItem("authToken");
+        const token = await AsyncStorage.getItem("authToken");
         const response = await fetch(
           `${API_BASE_URL}/playlists/${playlistId}`,
           {
             headers: {
               "Content-Type": "application/json",
-              ...(storedToken
-                ? { Authorization: `Bearer ${storedToken}` }
-                : {}),
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
           },
         );

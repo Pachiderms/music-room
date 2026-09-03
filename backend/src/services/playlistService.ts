@@ -57,19 +57,6 @@ export class PlaylistService {
     });
   }
 
-  static async getPlaylistById(playlistId: string) {
-    return prisma.playlist.findUnique({
-      where: { id: playlistId },
-      include: {
-        items: {
-          orderBy: { position: 'asc' },
-          include: { track: true, votes: true },
-        },
-        members: { include: { user: true } },
-      },
-    });
-  }
-
   static async deletePlaylist(playlistId: string, userId: string) {
     const playlist = await prisma.playlist.findUnique({
       where: { id: playlistId },
@@ -259,7 +246,7 @@ export class PlaylistService {
     });
   }
 
-  static async getPlaylistWithTracks(playlistId: string) {
+  static async getPlaylistWithtracks(playlistId: string) {
     return prisma.playlist.findUnique({
       where: { id: playlistId },
       include: {
