@@ -71,6 +71,8 @@ model Playlist {
 
   members PlaylistMember[]
   items   PlaylistItem[]
+
+  @@unique([title, ownerId])
 }
 
 model PlaylistMember {

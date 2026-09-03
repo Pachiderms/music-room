@@ -1,5 +1,8 @@
 import { Request, Response } from 'express';
 import { UserService } from '../services/userService';
+import { PlaylistService } from 'services/playlistService';
+import { Prisma } from '@prisma/client';
+import { title } from 'process';
 
 export class UserController {
   static async register(req: Request, res: Response) {
@@ -32,14 +35,115 @@ export class UserController {
       }
 
       const token = await UserService.loginUser(email, password);
-      return res.status(200).json({ 
+      return res.status(200).json({
         token: token,
-        user: await UserService.getUserByEmail(email)
+        user: await UserService.getUserByEmail(email),
       });
     } catch (error: any) {
       return res
         .status(400)
         .json({ error: error.message || 'Erreur lors de la connexion.' });
+    }
+  }
+
+  static async createPlaylist(req: Request, res: Response) {
+    try {
+      const { title, isPublic } = req.body;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const playlist = await PlaylistService.createPlaylist(
+        String(title),
+        Boolean(isPublic),
+        String(userId),
+      );
+
+      return res.status(201).json(playlist);
+    } catch (error: any) {
+      console.log('Erreur de creation de Playlist: ', error);
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return res.status(400).json({
+          error: 'Vous possédez déjà une playlist avec ce titre.',
+        });
+      }
+      return res.status(400).json({
+        error: error.message || 'Erreur lors de la création de la playlist.',
+      });
+    }
+  }
+
+  static async getUserPlaylists(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const playlists = await UserService.getUserPlaylists(userId);
+      return res.status(200).json(playlists);
+    } catch (error: any) {
+      console.log('Erreur de recuperation des Playlist du user: ', error);
+      return res.status(400).json({
+        error: error.message || 'Erreur lors de la récupération des playlists.',
+      });
+    }
+  }
+
+  static async togglePlaylistVisibility(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const userId = user?.userId;
+      const { playlistId } = req.params;
+
+      if (!userId) {
+        return res.status(401).json({ error: 'Non autorisé.' });
+      }
+
+      // Récupérer la playlist pour vérifier le propriétaire
+      const response = await PlaylistService.getPlaylistById(
+        String(playlistId),
+        String(userId),
+      );
+
+      const existingPlaylist = response?.playlist;
+
+      if (!existingPlaylist) {
+        return res.status(404).json({ error: 'Playlist introuvable.' });
+      }
+
+      if (existingPlaylist.ownerId !== userId) {
+        return res.status(403).json({
+          error: "Vous n'êtes pas le propriétaire de cette playlist.",
+        });
+      }
+
+      const updatedPlaylist = await PlaylistService.updatePlaylist(
+        String(playlistId),
+        String(existingPlaylist.title),
+        !existingPlaylist.isPublic,
+        userId,
+      );
+
+      return res.status(200).json(updatedPlaylist);
+    } catch (error: any) {
+      return res.status(400).json({
+        error: error.message || 'Erreur lors du changement de visibilité.',
+      });
     }
   }
 }

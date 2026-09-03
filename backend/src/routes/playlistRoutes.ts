@@ -13,7 +13,7 @@ router.post(
   PlaylistController.addVoteToTrack,
 );
 
-router.get('/:playlistId', PlaylistController.getPlaylist);
+router.get('/:playlistId', PlaylistController.getPlaylistWithtracks);
 
 router.delete(
   '/:playlistId/items/:itemId/vote',

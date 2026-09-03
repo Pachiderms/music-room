@@ -84,4 +84,15 @@ export class UserService {
       },
     });
   }
+
+  static async getUserPlaylists(userId: string) {
+    return prisma.playlist.findMany({
+      where: { ownerId: userId },
+      select: {
+        id: true,
+        title: true,
+        createdAt: true,
+      },
+    });
+  }
 }
