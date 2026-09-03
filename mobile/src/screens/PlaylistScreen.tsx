@@ -12,7 +12,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { io } from "socket.io-client";
-import { API_URL } from "../config";
+import { API_URL, API_BASE_URL } from "../config";
 
 export type RootStackParamList = {
   Home: undefined;
@@ -55,12 +55,17 @@ export function PlaylistScreen({ route }: Props) {
     const fetchPlaylistDetails = async () => {
       try {
         const storedToken = await AsyncStorage.getItem("authToken");
-        const response = await fetch(`${API_URL}/api/playlists/${playlistId}`, {
-          headers: {
-            "Content-Type": "application/json",
-            ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
+        const response = await fetch(
+          `${API_BASE_URL}/playlists/${playlistId}`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              ...(storedToken
+                ? { Authorization: `Bearer ${storedToken}` }
+                : {}),
+            },
           },
-        });
+        );
 
         if (response.ok) {
           const data = await response.json();
@@ -172,7 +177,7 @@ export function PlaylistScreen({ route }: Props) {
       const trackInfo = `${encodeURIComponent(trackTitle)}+${encodeURIComponent(trackArtist)}`;
 
       const searchResponse = await fetch(
-        `${API_URL}/api/tracks/search?q=${trackInfo}`,
+        `${API_BASE_URL}/tracks/search?q=${trackInfo}`,
         {
           method: "GET",
           headers: {
@@ -203,7 +208,7 @@ export function PlaylistScreen({ route }: Props) {
       const token = await AsyncStorage.getItem("authToken");
 
       const response = await fetch(
-        `${API_URL}/api/playlists/${playlistId}/items`, // ou /items selon ton routeur Express
+        `${API_BASE_URL}/playlists/${playlistId}/items`,
         {
           method: "POST",
           headers: {
@@ -235,71 +240,12 @@ export function PlaylistScreen({ route }: Props) {
     }
   };
 
-  // // Action pour ajouter un morceau
-  // const handleAddTrack = async () => {
-  //   if (!trackTitle) return;
-
-  //   try {
-  //     const token = await AsyncStorage.getItem("authToken");
-
-  //     const trackInfo = `${encodeURIComponent(trackTitle)}+${encodeURIComponent(trackArtist)}`;
-  //     const searchResponse = await fetch(
-  //       `${API_URL}/api/tracks/search?q=${trackInfo}`,
-  //       {
-  //         method: "GET",
-  //         headers: {
-  //           "Content-Type": "application/json",
-  //           ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  //         },
-  //       },
-  //     );
-
-  //     if (!searchResponse.ok) {
-  //       const errData = await searchResponse.json();
-  //       console.error("Erreur serveur lors de la recherche:", errData);
-  //       return;
-  //     }
-  //     const trackData = await searchResponse.json();
-  //     console.log("Données du morceau trouvé:", trackData);
-
-  //     // Ensuite, ajoutez le morceau à la playlist
-
-  //     const response = await fetch(
-  //       `${API_URL}/api/playlists/${playlistId}/items`,
-  //       {
-  //         method: "POST",
-  //         headers: {
-  //           "Content-Type": "application/json",
-  //           ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  //         },
-  //         body: JSON.stringify({
-  //           title: trackTitle,
-  //           artist: trackArtist,
-  //           trackUrl: trackData.trackUrl,
-  //           provider: trackData.provider,
-  //           providerId: trackData.providerId,
-  //         }),
-  //       },
-  //     );
-
-  //     if (response.ok) {
-  //       setTrackTitle("");
-  //       setTrackArtist("");
-  //     } else {
-  //       const errData = await response.json();
-  //       console.error("Erreur serveur lors de l'ajout:", errData);
-  //     }
-  //   } catch (error) {
-  //     console.error("Erreur lors de l'ajout du morceau:", error);
-  //   }
-  // };
-
   // Action pour voter
   const handleVote = async (itemId: string) => {
     try {
       const token = await AsyncStorage.getItem("authToken");
       await fetch(
-        `${API_URL}/api/playlists/${playlistId}/items/${itemId}/vote`,
+        `${API_BASE_URL}/playlists/${playlistId}/items/${itemId}/vote`,
         {
           method: "POST",
           headers: {
