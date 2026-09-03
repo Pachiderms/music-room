@@ -313,10 +313,10 @@ export class PlaylistController {
     }
   }
 
-  static async getPlaylist(req: Request, res: Response) {
+  static async getPlaylistWithtracks(req: Request, res: Response) {
     try {
       const { playlistId } = req.params;
-      const playlist = await PlaylistService.getPlaylistWithTracks(
+      const playlist = await PlaylistService.getPlaylistWithtracks(
         String(playlistId),
       );
       return res.status(200).json(playlist);
