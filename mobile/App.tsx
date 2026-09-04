@@ -1,4 +1,7 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
@@ -28,24 +31,49 @@ const linking = {
 };
 
 export default function App() {
+  const [token, setToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadToken() {
+      const savedToken = await AsyncStorage.getItem("authToken");
+
+      setToken(savedToken);
+      setLoading(false);
+    }
+
+    loadToken();
+  }, []);
+
+  if (loading) {
+    return (
+      <View>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
   return (
     <NavigationContainer linking={linking}>
-      <Stack.Navigator initialRouteName="Login">
+      <Stack.Navigator initialRouteName={token ? "Home" : "Login"}>
         <Stack.Screen
           name="Login"
           component={LoginScreen}
           options={{ title: "Connexion", headerShown: false }}
         />
+
         <Stack.Screen
           name="Home"
           component={HomeScreen}
           options={{ title: "Home" }}
         />
+
         <Stack.Screen
           name="User"
           component={UserScreen}
           options={{ title: "Mes Playlists", headerBackVisible: false }}
         />
+
         <Stack.Screen
           name="Playlist"
           component={PlaylistScreen}

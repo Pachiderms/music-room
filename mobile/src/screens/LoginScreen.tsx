@@ -33,7 +33,6 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
       }
 
       if (data.token) {
-        await AsyncStorage.setItem("userToken", data.token);
         await AsyncStorage.setItem("authToken", data.token);
       }
 
