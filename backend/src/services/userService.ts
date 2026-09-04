@@ -167,4 +167,68 @@ export class UserService {
       }),
     ]);
   }
+
+  static async forgotPassword(email: string) {
+    const user = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user) {
+      return;
+    }
+
+    const token = randomBytes(32).toString("hex");
+
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+    await prisma.passwordResetToken.upsert({
+      where: { userId: user.id },
+      update: {
+        tokenHash,
+        expiresAt,
+      },
+      create: {
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    await EmailService.sendPasswordResetEmail(user.email, token);
+  }
+
+  static async resetPassword(token: string, password: string) {
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const resetToken = await prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+    });
+
+    if (!resetToken) {
+      throw new Error("Token invalide.");
+    }
+
+    if (resetToken.expiresAt < new Date()) {
+      throw new Error("Token expiré.");
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: resetToken.userId },
+        data: { passwordHash },
+      }),
+
+      prisma.passwordResetToken.delete({
+        where: { id: resetToken.id },
+      }),
+    ]);
+  }
 }

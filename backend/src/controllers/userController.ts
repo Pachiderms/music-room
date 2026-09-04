@@ -183,4 +183,55 @@ export class UserController {
       return res.status(400).send(error.message);
     }
   }
+
+  static async forgotPassword(req: Request, res: Response) {
+    try {
+      const { email } = req.body;
+
+      if (!email) {
+        return res.status(400).json({
+          error: "Email requis.",
+        });
+      }
+
+      await UserService.forgotPassword(email);
+
+      return res.status(200).json({
+        message:
+          "Si ce compte existe, un email de réinitialisation a été envoyé.",
+      });
+    } catch (error) {
+      return res.status(500).json({
+        error: "Erreur lors de la demande.",
+      });
+    }
+  }
+
+  static async resetPassword(req: Request, res: Response) {
+    try {
+      const { token, password } = req.body;
+
+      if (!token || !password) {
+        return res.status(400).json({
+          error: "Token et mot de passe requis.",
+        });
+      }
+
+      if (password.length < 8) {
+        return res.status(400).json({
+          error: "Le mot de passe doit contenir au moins 8 caractères.",
+        });
+      }
+
+      await UserService.resetPassword(token, password);
+
+      return res.status(200).json({
+        message: "Mot de passe modifié.",
+      });
+    } catch (error: any) {
+      return res.status(400).json({
+        error: error.message,
+      });
+    }
+  }
 }

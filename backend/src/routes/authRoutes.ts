@@ -6,6 +6,8 @@ const router = Router();
 router.post('/register', UserController.register);
 router.post('/login', UserController.login);
 router.post("/verify-email", UserController.verifyEmail);
+router.post("/forgot-password", UserController.forgotPassword);
+router.post("/reset-password", UserController.resetPassword);
 
 router.get("/verify-email", UserController.verifyEmailFromLink);
 
