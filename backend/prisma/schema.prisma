@@ -33,6 +33,7 @@ model User {
   emailVerified Boolean  @default(false)
   verificationToken EmailVerificationToken?
   passwordHash  String?
+  passwordResetToken PasswordResetToken?
   name          String
   location      String?
   createdAt     DateTime @default(now())
@@ -119,6 +120,15 @@ model MusicTrackVote {
 }
 
 model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
   id        String   @id @default(uuid())
   tokenHash String   @unique
   userId    String   @unique

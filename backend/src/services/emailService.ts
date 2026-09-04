@@ -18,4 +18,16 @@ export class EmailService {
       text: `Verify your account: ${verificationUrl}`,
     });
   }
+
+  static async sendPasswordResetEmail(email: string, token: string) {
+    const resetUrl =
+      `http://localhost:8081/reset-password?token=${token}`;
+
+    await transporter.sendMail({
+      from: "Music Room <no-reply@music-room.local>",
+      to: email,
+      subject: "Reset your Music Room password",
+      text: `Reset your password: ${resetUrl}`,
+    });
+  }
 }
