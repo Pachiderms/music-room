@@ -5,12 +5,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
+import { RegisterScreen } from "./src/screens/RegisterScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { UserScreen } from "./src/screens/UserScreen";
 import { PlaylistScreen } from "./src/screens/PlaylistScreen";
 
 export type RootStackParamList = {
+  Register: undefined;
   Login: undefined;
   Home: undefined;
   User: undefined;
@@ -23,6 +25,7 @@ const linking = {
   prefixes: ["http://localhost:8081", "myApp://"],
   config: {
     screens: {
+      Register: "register",
       Login: "",
       User: "user",
       Playlist: "playlist/:playlistId",
@@ -56,6 +59,12 @@ export default function App() {
   return (
     <NavigationContainer linking={linking}>
       <Stack.Navigator initialRouteName={token ? "Home" : "Login"}>
+        <Stack.Screen
+          name="Register"
+          component={RegisterScreen}
+          options={{ title: "Créer un compte", headerShown: false }}
+        />
+
         <Stack.Screen
           name="Login"
           component={LoginScreen}
