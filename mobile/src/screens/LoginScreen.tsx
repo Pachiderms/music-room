@@ -76,6 +76,11 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
         onPress={() => navigation.navigate("Register")}
       />
 
+      <Button
+        title="Forgot password"
+        onPress={() => navigation.navigate("ForgotPassword")}
+      />
+
       {message ? <Text style={styles.message}>{message}</Text> : null}
     </View>
   );
