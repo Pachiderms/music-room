@@ -31,6 +31,7 @@ model User {
   id            String   @id @default(uuid())
   email         String   @unique
   emailVerified Boolean  @default(false)
+  verificationToken EmailVerificationToken?
   passwordHash  String?
   name          String
   location      String?
@@ -115,4 +116,13 @@ model MusicTrackVote {
 
   @@unique([itemId, userId])
   @@unique([playlistId, userId])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
