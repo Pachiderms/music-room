@@ -33,9 +33,7 @@ export const UserScreen = ({ navigation }: UserScreenProps) => {
 
   const fetchPlaylists = async () => {
     try {
-      const token =
-        (await AsyncStorage.getItem("authToken")) ||
-        (await AsyncStorage.getItem("userToken"));
+      const token = (await AsyncStorage.getItem("authToken"));
       const response = await fetch(`${API_BASE_URL}/users/playlists`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -63,9 +61,7 @@ export const UserScreen = ({ navigation }: UserScreenProps) => {
 
     setCreating(true);
     try {
-      const token =
-        (await AsyncStorage.getItem("authToken")) ||
-        (await AsyncStorage.getItem("userToken"));
+      const token = (await AsyncStorage.getItem("authToken"));
       const response = await fetch(`${API_BASE_URL}/users/playlists`, {
         method: "POST",
         headers: {
@@ -109,6 +105,15 @@ export const UserScreen = ({ navigation }: UserScreenProps) => {
   useEffect(() => {
     fetchPlaylists();
   }, []);
+
+  const handleLogout = async () => {
+    await AsyncStorage.removeItem("authToken");
+
+    navigation.reset({
+      index: 0,
+      routes: [{ name: "Login" }],
+    });
+  };
 
   return (
     <View style={styles.container}>
@@ -193,6 +198,9 @@ export const UserScreen = ({ navigation }: UserScreenProps) => {
           }
         />
       )}
+      <TouchableOpacity onPress={handleLogout}>
+        <Text style={{ color: "red" }}>Déconnexion</Text>
+      </TouchableOpacity>
     </View>
   );
 };
