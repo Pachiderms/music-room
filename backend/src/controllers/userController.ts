@@ -9,7 +9,7 @@ export class UserController {
     try {
       const { email, password, name } = req.body;
 
-      if (!email || !name) {
+      if (!email || !password || !name) {
         return res
           .status(400)
           .json({ error: 'Les champs email et name sont requis.' });
@@ -115,12 +115,11 @@ export class UserController {
       }
 
       // Récupérer la playlist pour vérifier le propriétaire
-      const response = await PlaylistService.getPlaylistById(
+      const response = await PlaylistService.getPlaylistWithtracks(
         String(playlistId),
-        String(userId),
       );
 
-      const existingPlaylist = response?.playlist;
+      const existingPlaylist = response;
 
       if (!existingPlaylist) {
         return res.status(404).json({ error: 'Playlist introuvable.' });
@@ -144,6 +143,44 @@ export class UserController {
       return res.status(400).json({
         error: error.message || 'Erreur lors du changement de visibilité.',
       });
+    }
+  }
+
+  static async verifyEmail(req: Request, res: Response) {
+    try {
+      const { token } = req.body;
+
+      if (!token) {
+        return res.status(400).json({
+          error: "Token requis.",
+        });
+      }
+
+      await UserService.verifyEmail(token);
+
+      return res.status(200).json({
+        message: "Email vérifié.",
+      });
+    } catch (error: any) {
+      return res.status(400).json({
+        error: error.message,
+      });
+    }
+  }
+
+  static async verifyEmailFromLink(req: Request, res: Response) {
+    try {
+      const token = req.query.token;
+
+      if (typeof token !== "string") {
+        return res.status(400).send("Token invalide.");
+      }
+
+      await UserService.verifyEmail(token);
+
+      return res.status(200).send("Email vérifié avec succès.");
+    } catch (error: any) {
+      return res.status(400).send(error.message);
     }
   }
 }

@@ -2,6 +2,9 @@ import bcrypt from 'bcrypt';
 import prisma from '../prisma';
 import jwt from 'jsonwebtoken';
 
+import { randomBytes, createHash } from "crypto";
+import { EmailService } from "./emailService";
+
 export class UserService {
   static async createUser(data: {
     email: string;
@@ -21,7 +24,7 @@ export class UserService {
       passwordHash = await bcrypt.hash(data.password, 10);
     }
 
-    return prisma.user.create({
+    const user = await prisma.user.create({
       data: {
         email: data.email,
         name: data.name,
@@ -34,6 +37,16 @@ export class UserService {
         createdAt: true,
       },
     });
+
+    const verificationToken =
+      await this.createEmailVerificationToken(user.id);
+
+    await EmailService.sendVerificationEmail(
+      user.email,
+      verificationToken,
+    );
+
+    return user;
   }
 
   static async loginUser(email: string, password: string) {
@@ -49,6 +62,10 @@ export class UserService {
       const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
       if (!isPasswordValid) {
         throw new Error('Email ou mot de passe incorrect.');
+      }
+
+      if (!user.emailVerified) {
+        throw new Error("Email not verified");
       }
 
       const token = await this.generateJWT(user.id);
@@ -94,5 +111,60 @@ export class UserService {
         createdAt: true,
       },
     });
+  }
+
+  static async createEmailVerificationToken(userId: string) {
+    const token = randomBytes(32).toString("hex");
+
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+    await prisma.emailVerificationToken.upsert({
+      where: { userId },
+      update: {
+        tokenHash,
+        expiresAt,
+      },
+      create: {
+        userId,
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    return token;
+  }
+
+  static async verifyEmail(token: string) {
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const verification =
+      await prisma.emailVerificationToken.findUnique({
+        where: { tokenHash },
+      });
+
+    if (!verification) {
+      throw new Error("Token invalide.");
+    }
+
+    if (verification.expiresAt < new Date()) {
+      throw new Error("Token expiré.");
+    }
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: verification.userId },
+        data: { emailVerified: true },
+      }),
+
+      prisma.emailVerificationToken.delete({
+        where: { id: verification.id },
+      }),
+    ]);
   }
 }
