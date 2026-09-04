@@ -71,6 +71,11 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
 
       <Button title="Login" onPress={login} />
 
+      <Button
+        title="Create account"
+        onPress={() => navigation.navigate("Register")}
+      />
+
       {message ? <Text style={styles.message}>{message}</Text> : null}
     </View>
   );
