@@ -110,6 +110,7 @@ export class UserService {
       select: {
         id: true,
         title: true,
+        isPublic: true,
         createdAt: true,
       },
     });
@@ -279,11 +280,7 @@ export class UserService {
       });
     }
 
-    const token = jwt.sign(
-      { userId: user.id },
-      process.env.JWT_SECRET!,
-      { expiresIn: "7d" },
-    );
+    const token = await this.generateJWT(user.id);
 
     return {
       token,

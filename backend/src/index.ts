@@ -36,31 +36,3 @@ initSocket(httpServer);
 httpServer.listen({ port: PORT, host: '0.0.0.0' }, () => {
   console.log(`Backend running on port ${PORT}`);
 });
-
-httpServer.on('add_vote_to_track', (playlistId: string, trackId: string) => {
-  console.log(
-    `Vote ajouté pour le morceau ${trackId} dans la playlist ${playlistId}`,
-  );
-});
-
-httpServer.on('track_reordered', (playlistId: string, items: any[]) => {
-  console.log(`Ordre des morceaux réordonné dans la playlist ${playlistId}`);
-  console.log('Nouvel ordre des morceaux :', items);
-});
-
-httpServer.on(
-  'remove_vote_from_track',
-  (playlistId: string, trackId: string) => {
-    console.log(
-      `Vote retiré pour le morceau ${trackId} dans la playlist ${playlistId}`,
-    );
-  },
-);
-
-httpServer.on('track_added', (playlistId: string, trackId: string) => {
-  console.log(`Morceau ${trackId} ajouté à la playlist ${playlistId}`);
-});
-
-httpServer.on('track_removed', (playlistId: string, trackId: string) => {
-  console.log(`Morceau ${trackId} retiré de la playlist ${playlistId}`);
-});
