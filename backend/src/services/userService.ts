@@ -5,6 +5,8 @@ import jwt from 'jsonwebtoken';
 import { randomBytes, createHash } from "crypto";
 import { EmailService } from "./emailService";
 
+import { GoogleAuthService } from "./googleAuthService";
+
 export class UserService {
   static async createUser(data: {
     email: string;
@@ -230,5 +232,62 @@ export class UserService {
         where: { id: resetToken.id },
       }),
     ]);
+  }
+
+  static async loginWithGoogle(idToken: string) {
+    const googleUser = await GoogleAuthService.verifyToken(idToken);
+
+    const socialAccount = await prisma.socialAccount.findUnique({
+      where: {
+        provider_providerAccountId: {
+          provider: "GOOGLE",
+          providerAccountId: googleUser.googleId,
+        },
+      },
+      include: {
+        user: true,
+      },
+    });
+
+    let user;
+
+    if (socialAccount) {
+      user = socialAccount.user;
+    } else {
+      const existingUser = await prisma.user.findUnique({
+        where: {
+          email: googleUser.email,
+        },
+      });
+
+      if (existingUser) {
+        throw new Error("Google account must be linked first");
+      }
+
+      user = await prisma.user.create({
+        data: {
+          email: googleUser.email,
+          name: googleUser.name,
+          emailVerified: true,
+          socialAccounts: {
+            create: {
+              provider: "GOOGLE",
+              providerAccountId: googleUser.googleId,
+            },
+          },
+        },
+      });
+    }
+
+    const token = jwt.sign(
+      { userId: user.id },
+      process.env.JWT_SECRET!,
+      { expiresIn: "7d" },
+    );
+
+    return {
+      token,
+      user,
+    };
   }
 }

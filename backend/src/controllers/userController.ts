@@ -234,4 +234,24 @@ export class UserController {
       });
     }
   }
+
+  static async googleLogin(req: Request, res: Response) {
+    try {
+      const { idToken } = req.body;
+
+      if (!idToken) {
+        return res.status(400).json({
+          error: "Google token required",
+        });
+      }
+
+      const result = await UserService.loginWithGoogle(idToken);
+
+      return res.status(200).json(result);
+    } catch (error: any) {
+      return res.status(401).json({
+        error: error.message,
+      });
+    }
+  }
 }
