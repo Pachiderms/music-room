@@ -1,8 +1,7 @@
 import { Request, Response } from 'express';
 import { UserService } from '../services/userService';
-import { PlaylistService } from 'services/playlistService';
+import { PlaylistService } from '../services/playlistService';
 import { Prisma } from '@prisma/client';
-import { title } from 'process';
 
 export class UserController {
   static async register(req: Request, res: Response) {

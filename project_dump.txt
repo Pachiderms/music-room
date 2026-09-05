@@ -1,0 +1,4976 @@
+
+==================== ./package.json ====================
+{
+  "dependencies": {
+    "cors": "^2.8.6"
+  }
+}
+
+==================== ./Makefile ====================
+COMPOSE = docker compose
+
+# Lance tout le projet
+all:
+	$(COMPOSE) up -d postgres mailpit
+	cd backend && npx prisma migrate deploy
+	$(COMPOSE) up -d --build backend
+	cd mobile && npm run web
+
+# Première installation
+install:
+	cd backend && npm install
+	cd mobile && npm install
+	cd backend && npx prisma generate
+
+# Quand schema.prisma change
+migrate:
+	$(COMPOSE) up -d postgres
+	cd backend && npx prisma migrate dev
+
+# Tests backend
+test:
+	$(COMPOSE) up -d postgres
+	cd backend && npx prisma migrate deploy
+	cd backend && npm test
+
+# Arrête Docker sans supprimer la DB
+clean:
+	$(COMPOSE) down
+
+# Nettoyage complet
+fclean:
+	$(COMPOSE) down -v --rmi local --remove-orphans
+	rm -rf backend/node_modules
+	rm -rf backend/dist
+	rm -rf mobile/node_modules
+	rm -rf mobile/.expo
+
+# Repart complètement de zéro
+re: fclean install all
+
+.PHONY: all install migrate test clean fclean re
+==================== ./.gitignore ====================
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env*.local
+
+# Build
+dist/
+web-build/
+
+# Prisma
+generated/
+
+# Expo
+.expo/
+expo-env.d.ts
+
+# Generated native projects
+ios/
+android/
+
+# TypeScript
+*.tsbuildinfo
+
+# Debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# OS
+.DS_Store
+
+.idea
+
+# Native secrets / certificates
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# Native temporary files
+.kotlin/
+*.orig.*
+==================== ./backend/test/track_service.ts ====================
+import { describe, it, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import prisma from '../src/prisma';
+import { TrackService } from '../src/services/trackService';
+import { ExternalTrackDTO } from '../src/services/deezerService';
+
+enum Provider {
+  DEEZER = 'DEEZER',
+  SPOTIFY = 'SPOTIFY',
+  APPLE_MUSIC = 'APPLE_MUSIC',
+  YOUTUBE = 'YOUTUBE',
+}
+
+const logTest = (step: string, details?: any) => {
+  console.log(
+    `  ℹ️  [LOG] ${step}`,
+    details ? JSON.stringify(details, null, 2) : '',
+  );
+};
+
+const logError = (testName: string, error: any) => {
+  console.error(`\n❌ [FAIL] ${testName}`);
+  console.error(`   Message: ${error.message}`);
+  if (error.actual !== undefined && error.expected !== undefined) {
+    console.error(`   Attendu (expected):`, error.expected);
+    console.error(`   Obtenu  (actual)  :`, error.actual);
+  }
+  if (error.stack) {
+    console.error(`   Stack trace:\n${error.stack}\n`);
+  }
+};
+
+describe('TrackService avec ExternalTrackDTO', () => {
+  before(async () => {
+    await prisma.musicTrackVote.deleteMany();
+    await prisma.playlistItem.deleteMany();
+    await prisma.musicTrack.deleteMany();
+  });
+
+  async function cleanDatabase() {
+    await prisma.musicTrackVote.deleteMany();
+    await prisma.playlistItem.deleteMany();
+    await prisma.playlistMember.deleteMany();
+    await prisma.playlist.deleteMany();
+    await prisma.musicTrack.deleteMany();
+    await prisma.user.deleteMany();
+  }
+
+  before(async () => {
+    await cleanDatabase();
+  });
+
+  beforeEach(async () => {
+    await prisma.musicTrackVote.deleteMany();
+    await prisma.playlistItem.deleteMany();
+    await prisma.musicTrack.deleteMany();
+  });
+
+  after(async () => {
+    await cleanDatabase();
+    await prisma.$disconnect();
+  });
+
+  describe('findOrCreateTrack', () => {
+    it("devrait créer une track à partir d'un ExternalTrackDTO", async () => {
+      const testName = 'Création via ExternalTrackDTO';
+      const trackData: ExternalTrackDTO = {
+        title: 'Harder, Better, Faster, Stronger',
+        artist: 'Daft Punk',
+        album: 'Discovery',
+        duration: 224,
+        provider: Provider.DEEZER,
+        providerId: '3135556',
+        url: 'https://www.deezer.com/track/3135556',
+        coverImageUrl: 'https://api.deezer.com/album/302127/image',
+      };
+
+      try {
+        logTest(`Exécution: ${testName}`, trackData);
+        const track = await TrackService.findOrCreateTrack(trackData);
+
+        logTest('Track en DB:', track);
+
+        assert.ok(track.id);
+        assert.equal(track.providerId, trackData.providerId);
+        assert.equal(track.title, trackData.title);
+        assert.equal(track.artist, trackData.artist);
+
+        const count = await prisma.musicTrack.count();
+        assert.equal(count, 1);
+
+        logTest(`✅ [SUCCESS] ${testName}`);
+      } catch (error) {
+        logError(testName, error);
+        throw error;
+      }
+    });
+
+    it('devrait éviter les doublons lors de deux appels avec le même providerId', async () => {
+      const testName = 'Détection des doublons ExternalTrackDTO';
+      const trackData: ExternalTrackDTO = {
+        title: 'One More Time',
+        artist: 'Daft Punk',
+        album: 'Discovery',
+        duration: 320,
+        provider: Provider.DEEZER,
+        providerId: '3135555',
+        url: 'https://www.deezer.com/track/3135555',
+        coverImageUrl: 'https://api.deezer.com/album/302127/image',
+      };
+
+      try {
+        logTest(`Exécution: ${testName}`);
+        const track1 = await TrackService.findOrCreateTrack(trackData);
+        const track2 = await TrackService.findOrCreateTrack(trackData);
+
+        assert.equal(track1.id, track2.id);
+
+        const count = await prisma.musicTrack.count();
+        assert.equal(count, 1);
+
+        logTest(`✅ [SUCCESS] ${testName}`);
+      } catch (error) {
+        logError(testName, error);
+        throw error;
+      }
+    });
+  });
+});
+
+==================== ./backend/test/db_init_test.ts ====================
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { Pool } from 'pg';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient, PlaylistMemberRole, Provider } from '@prisma/client';
+
+const connectionString = process.env.DATABASE_URL;
+const pool = new Pool({ connectionString });
+const adapter = new PrismaPg(pool);
+const prisma = new PrismaClient({ adapter });
+
+async function cleanDatabase() {
+  await prisma.musicTrackVote.deleteMany();
+  await prisma.playlistItem.deleteMany();
+  await prisma.playlistMember.deleteMany();
+  await prisma.playlist.deleteMany();
+  await prisma.musicTrack.deleteMany();
+  await prisma.user.deleteMany();
+}
+
+before(async () => {
+  await cleanDatabase();
+});
+
+beforeEach(async () => {
+  await cleanDatabase();
+});
+
+after(async () => {
+  await cleanDatabase();
+  await prisma.$disconnect();
+  await pool.end();
+});
+
+// --- TESTS DES MODÈLES DE BASE ---
+
+test('Model User : Création et comptage', async () => {
+  try {
+    for (let i = 0; i < 15; i++) {
+      await prisma.user.create({
+        data: { email: `test${i}@example.com`, name: `TestUser_${i}` },
+      });
+    }
+    const userCount = await prisma.user.count();
+    assert.equal(userCount, 15);
+  } catch (error) {
+    console.error(
+      '[LOG ECHEC] Erreur lors de la création/comptage des utilisateurs :',
+      error,
+    );
+    throw error;
+  }
+});
+
+test("Model MusicTrack : Création d'un morceau", async () => {
+  try {
+    const track = await prisma.musicTrack.create({
+      data: {
+        title: 'Immortals',
+        artist: 'Fall out Boy',
+        album: 'American Beauty/American Psycho',
+        duration: 189,
+        provider: Provider.SPOTIFY,
+        providerId: 'spotify_track_3Te8uLyit6X3ncNW8Fp3K2',
+        url: 'https://open.spotify.com/track/3Te8uLyit6X3ncNW8Fp3K2',
+        coverImageUrl:
+          'https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e023cf1c1dbcfa3f1ab7282719b',
+      },
+    });
+
+    assert.ok(track.id);
+    assert.equal(track.title, 'Immortals');
+  } catch (error) {
+    console.error(
+      '[LOG ECHEC] Erreur lors de la création de la MusicTrack :',
+      error,
+    );
+    throw error;
+  }
+});
+
+test("Model Playlist & PlaylistMember : Création et attribution d'un rôle", async () => {
+  try {
+    const owner = await prisma.user.create({
+      data: { email: 'owner@example.com', name: 'Owner User' },
+    });
+
+    const memberUser = await prisma.user.create({
+      data: { email: 'member@example.com', name: 'Member User' },
+    });
+
+    const playlist = await prisma.playlist.create({
+      data: {
+        title: 'Ma Playlist Pop',
+        isPublic: true,
+        ownerId: owner.id,
+      },
+    });
+
+    const membership = await prisma.playlistMember.create({
+      data: {
+        playlistId: playlist.id,
+        userId: memberUser.id,
+        role: PlaylistMemberRole.COLLABORATOR,
+      },
+    });
+
+    assert.equal(playlist.title, 'Ma Playlist Pop');
+    assert.equal(membership.role, PlaylistMemberRole.COLLABORATOR);
+  } catch (error) {
+    console.error(
+      '[LOG ECHEC] Erreur lors de la création de la Playlist/Member :',
+      error,
+    );
+    throw error;
+  }
+});
+
+// --- TESTS DES CAS AUX LIMITES AVEC LOGS D'ÉCHEC ---
+
+test("Edge Case User : Contrainte d'unicité sur l'email", async () => {
+  await prisma.user.create({
+    data: { email: 'duplicate@example.com', name: 'User 1' },
+  });
+
+  try {
+    await prisma.user.create({
+      data: { email: 'duplicate@example.com', name: 'User 2' },
+    });
+    // Si la ligne du dessus n'a pas levé d'erreur, le test échoue
+    console.error(
+      "[LOG ECHEC] La contrainte d'unicité sur l'email a été ignorée (double création acceptée) !",
+    );
+    assert.fail("La création d'un email en doublon aurait dû échouer.");
+  } catch (error: any) {
+    if (error.code === 'ERR_ASSERTION') throw error;
+    console.log(
+      "[LOG SUCCÈS ATTENDU] L'échec d'unicité email a bien été intercepté :",
+      error.message,
+    );
+    assert.equal(error.code, 'P2002'); // Code d'erreur d'unicité Prisma
+  }
+});
+
+test('Edge Case MusicTrackVote : Blocage du double vote', async () => {
+  const user = await prisma.user.create({
+    data: { email: 'voter@example.com', name: 'Voter' },
+  });
+
+  const track = await prisma.musicTrack.create({
+    data: {
+      title: 'What Goes Around.../...Comes Around (Interlude)',
+      artist: 'Muse',
+      album: 'FutureSex/LoveSounds',
+      duration: 449,
+      provider: Provider.SPOTIFY,
+      providerId: 'spotify_track_4ZrEjG3Vef85NTve8ptC9Q',
+      url: 'https://open.spotify.com/track/4ZrEjG3Vef85NTve8ptC9Q',
+    },
+  });
+
+  const playlist = await prisma.playlist.create({
+    data: { title: 'Justin Timberlake', ownerId: user.id },
+  });
+
+  const item = await prisma.playlistItem.create({
+    data: {
+      playlistId: playlist.id,
+      trackId: track.id,
+      addedById: user.id,
+      position: 1,
+    },
+  });
+
+  await prisma.musicTrackVote.create({
+    data: { itemId: item.id, userId: user.id, playlistId: playlist.id },
+  });
+
+  try {
+    await prisma.musicTrackVote.create({
+      data: { itemId: item.id, userId: user.id, playlistId: playlist.id },
+    });
+    console.error(
+      "[LOG ECHEC] Le double vote a été autorisé alors qu'il devait être bloqué !",
+    );
+    assert.fail('Le double vote aurait dû échouer.');
+  } catch (error: any) {
+    if (error.code === 'ERR_ASSERTION') throw error;
+    console.log(
+      '[LOG SUCCÈS ATTENDU] Le double vote a bien été bloqué par Prisma :',
+      error.message,
+    );
+    assert.equal(error.code, 'P2002');
+  }
+});
+
+test("Edge Case Cascade Delete : La suppression d'une playlist nettoie les items et votes", async () => {
+  try {
+    const user = await prisma.user.create({
+      data: { email: 'cleaner@example.com', name: 'Cleaner' },
+    });
+
+    const track = await prisma.musicTrack.create({
+      data: {
+        title: 'Song',
+        artist: 'Artist',
+        duration: 180,
+        provider: Provider.SPOTIFY,
+        providerId: 'sp_1',
+        url: 'https://spotify.com/1',
+      },
+    });
+
+    const playlist = await prisma.playlist.create({
+      data: { title: 'Temporary Playlist', ownerId: user.id },
+    });
+
+    const item = await prisma.playlistItem.create({
+      data: {
+        playlistId: playlist.id,
+        trackId: track.id,
+        addedById: user.id,
+        position: 1,
+      },
+    });
+
+    await prisma.musicTrackVote.create({
+      data: { itemId: item.id, userId: user.id, playlistId: playlist.id },
+    });
+
+    await prisma.playlist.delete({ where: { id: playlist.id } });
+
+    const itemCount = await prisma.playlistItem.count({
+      where: { playlistId: playlist.id },
+    });
+    const voteCount = await prisma.musicTrackVote.count({
+      where: { itemId: item.id },
+    });
+
+    assert.equal(itemCount, 0);
+    assert.equal(voteCount, 0);
+  } catch (error) {
+    console.error(
+      '[LOG ECHEC] Erreur lors du test de suppression en cascade :',
+      error,
+    );
+    throw error;
+  }
+});
+
+==================== ./backend/test/playlistConcurrency.ts ====================
+import { describe, it, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import prisma from '../src/prisma';
+import { PlaylistService } from '../src/services/playlistService';
+
+const logTest = (step: string, details?: any) => {
+  console.log(
+    `  ℹ️  [LOG] ${step}`,
+    details ? JSON.stringify(details, null, 2) : '',
+  );
+};
+
+const logError = (testName: string, error: any) => {
+  console.error(`\n❌ [FAIL] ${testName}`);
+  console.error(`   Message: ${error.message}`);
+  if (error.stack) {
+    console.error(`   Stack trace:\n${error.stack}\n`);
+  }
+};
+
+describe('PlaylistService - Tests de Concurrence', () => {
+  let userIds: string[] = [];
+  let playlistId: string;
+  let item1Id: string;
+  let item2Id: string;
+
+  before(async () => {
+    logTest('Nettoyage global de la DB...');
+    await prisma.musicTrackVote.deleteMany();
+    await prisma.playlistItem.deleteMany();
+    await prisma.playlist.deleteMany();
+    await prisma.musicTrack.deleteMany();
+    await prisma.user.deleteMany();
+
+    logTest('Création de 10 utilisateurs distincts...');
+    for (let i = 1; i <= 10; i++) {
+      const user = await prisma.user.create({
+        data: {
+          email: `concurrent_user_${i}@test.com`,
+          passwordHash: 'password123',
+          name: `User ${i}`,
+        },
+      });
+      userIds.push(user.id);
+    }
+
+    logTest('Création des morceaux...');
+    const track1 = await prisma.musicTrack.create({
+      data: {
+        title: 'Concurrent Track A',
+        artist: 'Artist A',
+        providerId: '9001',
+        provider: 'DEEZER',
+        url: 'https://www.deezer.com/track/9001',
+        album: 'Album A',
+        duration: 300,
+      },
+    });
+    const track2 = await prisma.musicTrack.create({
+      data: {
+        title: 'Concurrent Track B',
+        artist: 'Artist B',
+        providerId: '9002',
+        provider: 'DEEZER',
+        url: 'https://www.deezer.com/track/9002',
+        album: 'Album B',
+        duration: 300,
+      },
+    });
+
+    const playlist = await prisma.playlist.create({
+      data: {
+        title: 'Concurrency Playlist',
+        ownerId: userIds[0],
+      },
+    });
+    playlistId = playlist.id;
+
+    const item1 = await prisma.playlistItem.create({
+      data: {
+        playlistId,
+        trackId: track1.id,
+        position: 1,
+        addedById: userIds[0],
+        createdAt: new Date('2026-01-01T10:00:00Z'),
+      },
+    });
+
+    const item2 = await prisma.playlistItem.create({
+      data: {
+        playlistId,
+        trackId: track2.id,
+        position: 2,
+        addedById: userIds[0],
+        createdAt: new Date('2026-01-01T10:05:00Z'),
+      },
+    });
+
+    item1Id = item1.id;
+    item2Id = item2.id;
+  });
+
+  beforeEach(async () => {
+    await prisma.musicTrackVote.deleteMany();
+    // Remet la position initiale
+    await prisma.playlistItem.update({
+      where: { id: item1Id },
+      data: { position: 1 },
+    });
+    await prisma.playlistItem.update({
+      where: { id: item2Id },
+      data: { position: 2 },
+    });
+  });
+
+  after(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('devrait gérer 10 votes simultanés de 10 utilisateurs différents sans erreur ni perte de vote', async () => {
+    const testName = '10 votes simultanés (utilisateurs différents)';
+    try {
+      logTest(`Exécution: ${testName}`);
+      logTest(
+        'Lancement de 10 requêtes de vote en parallèle via Promise.all...',
+      );
+
+      // Simulation de 10 requêtes simultanées pour le même item (item2)
+      const votePromises = userIds.map((userId) =>
+        PlaylistService.addVoteToTrack(playlistId, item2Id, userId),
+      );
+
+      // Exécution parallèle stricte
+      const results = await Promise.all(votePromises);
+
+      logTest('Toutes les requêtes se sont exécutées sans crash.');
+
+      // Vérification en DB du nombre réel de votes enregistrés
+      const totalVotes = await prisma.musicTrackVote.count({
+        where: { itemId: item2Id },
+      });
+
+      logTest(`Nombre total de votes comptabilisés en DB: ${totalVotes}`);
+      assert.equal(totalVotes, 10, 'La DB doit contenir exactement 10 votes');
+
+      // Vérification de la nouvelle position (Track B doit être passé en 1ère position)
+      const updatedItem2 = await prisma.playlistItem.findUnique({
+        where: { id: item2Id },
+      });
+      assert.equal(
+        updatedItem2?.position,
+        1,
+        'Track B doit être remonté en position 1',
+      );
+
+      logTest(`✅ [SUCCESS] ${testName}`);
+    } catch (error) {
+      logError(testName, error);
+      throw error;
+    }
+  });
+
+  it("devrait empêcher le double-vote simultané (race condition) d'un MÊME utilisateur via Promise.all", async () => {
+    const testName = 'Votes simultanés en doublon par un même utilisateur';
+    try {
+      logTest(`Exécution: ${testName}`);
+      const singleUser = userIds[0];
+
+      logTest(
+        'Envoi simultané de 5 demandes de vote par le MÊME utilisateur...',
+      );
+
+      // Exécution de 5 requêtes simultanées avec la même identité
+      const duplicatePromises = Array(5)
+        .fill(null)
+        .map(() =>
+          PlaylistService.addVoteToTrack(playlistId, item1Id, singleUser),
+        );
+
+      // Promise.allSettled permet de capturer les résultats (succès ou échecs)
+      const results = await Promise.allSettled(duplicatePromises);
+
+      const fulfilled = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter((r) => r.status === 'rejected');
+
+      logTest(
+        `Requêtes réussies: ${fulfilled.length}, Requêtes gérées/rejetées: ${rejected.length}`,
+      );
+
+      // Grâce à la contrainte unique Prisma @@unique([itemId, userId]), il ne peut y avoir qu'un seul vote
+      const totalVotesInDb = await prisma.musicTrackVote.count({
+        where: { itemId: item1Id, userId: singleUser },
+      });
+
+      logTest(`Nombre de votes en DB pour cet utilisateur: ${totalVotesInDb}`);
+      assert.ok(
+        totalVotesInDb <= 1,
+        'Il ne doit jamais y avoir plus de 1 vote en DB pour un même utilisateur',
+      );
+
+      logTest(`✅ [SUCCESS] ${testName}`);
+    } catch (error) {
+      logError(testName, error);
+      throw error;
+    }
+  });
+});
+
+==================== ./backend/test/playlist_vote.ts ====================
+import { describe, it, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import prisma from '../src/prisma';
+import { PlaylistService } from '../src/services/playlistService';
+import { Provider } from '@prisma/client';
+
+// Helper pour formater les logs
+const logTest = (step: string, details?: any) => {
+  console.log(
+    `  ℹ️  [LOG] ${step}`,
+    details ? JSON.stringify(details, null, 2) : '',
+  );
+};
+
+const logError = (testName: string, error: any) => {
+  console.error(`\n❌ [FAIL] ${testName}`);
+  console.error(`   Message: ${error.message}`);
+  if (error.actual !== undefined && error.expected !== undefined) {
+    console.error(`   Attendu (expected):`, error.expected);
+    console.error(`   Obtenu  (actual)  :`, error.actual);
+  }
+  if (error.stack) {
+    console.error(`   Stack trace:\n${error.stack}\n`);
+  }
+};
+
+describe('PlaylistService.voteTrack', () => {
+  let user1Id: string;
+  let user2Id: string;
+  let playlistId: string;
+  let track1Id: string;
+  let track2Id: string;
+  let item1Id: string;
+  let item2Id: string;
+
+  before(async () => {
+    logTest(
+      'Nettoyage complet de la base de données avant la suite de tests...',
+    );
+    await prisma.musicTrackVote.deleteMany();
+    await prisma.playlistItem.deleteMany();
+    await prisma.playlist.deleteMany();
+    await prisma.musicTrack.deleteMany();
+    await prisma.user.deleteMany();
+
+    logTest('Création des utilisateurs de test...');
+    const user1 = await prisma.user.create({
+      data: {
+        email: 'user1@test.com',
+        passwordHash: 'hashedpassword',
+        name: 'User 1',
+      },
+    });
+    const user2 = await prisma.user.create({
+      data: {
+        email: 'user2@test.com',
+        passwordHash: 'hashedpassword',
+        name: 'User 2',
+      },
+    });
+    user1Id = user1.id;
+    user2Id = user2.id;
+
+    logTest('Création des pistes de test...');
+    const t1 = await prisma.musicTrack.create({
+      data: {
+        title: 'Track A',
+        artist: 'Artist A',
+        provider: Provider.DEEZER,
+        providerId: '1001',
+        duration: 200,
+        url: 'https://www.deezer.com/track/1001',
+      },
+    });
+    const t2 = await prisma.musicTrack.create({
+      data: {
+        title: 'Track B',
+        artist: 'Artist B',
+        provider: Provider.DEEZER,
+        providerId: '1002',
+        duration: 400,
+        url: 'https://www.deezer.com/track/1002',
+      },
+    });
+    track1Id = t1.id;
+    track2Id = t2.id;
+  });
+
+  beforeEach(async () => {
+    logTest('Réinitialisation des playlists et votes avant chaque test...');
+    await prisma.musicTrackVote.deleteMany();
+    await prisma.playlistItem.deleteMany();
+    await prisma.playlist.deleteMany();
+
+    const playlist = await prisma.playlist.create({
+      data: {
+        title: 'Test Playlist',
+        ownerId: user1Id,
+        isPublic: true,
+      },
+    });
+    playlistId = playlist.id;
+
+    const item1 = await prisma.playlistItem.create({
+      data: {
+        playlistId,
+        trackId: track1Id,
+        position: 1,
+        addedById: user1Id,
+        createdAt: new Date('2026-01-01T10:00:00Z'),
+      },
+    });
+
+    const item2 = await prisma.playlistItem.create({
+      data: {
+        playlistId,
+        trackId: track2Id,
+        position: 2,
+        addedById: user1Id,
+        createdAt: new Date('2026-01-01T10:05:00Z'),
+      },
+    });
+
+    item1Id = item1.id;
+    item2Id = item2.id;
+    logTest('État initial prêt', {
+      item1Id_pos1: item1Id,
+      item2Id_pos2: item2Id,
+    });
+  });
+
+  after(async () => {
+    logTest('Nettoyage puis Deconnexion de Prisma...');
+    await prisma.musicTrackVote.deleteMany();
+    await prisma.playlistItem.deleteMany();
+    await prisma.playlist.deleteMany();
+    await prisma.musicTrack.deleteMany();
+    await prisma.user.deleteMany();
+    await prisma.$disconnect();
+  });
+
+  it('devrait réordonner les pistes quand le 2ème morceau reçoit plus de votes', async () => {
+    const testName = "Réordonnancement lors d'un vote sur le 2ème morceau";
+    try {
+      logTest(`Exécution: ${testName}`);
+      logTest('User 1 vote pour Track B (item2)...');
+
+      const result = await PlaylistService.addVoteToTrack(
+        playlistId,
+        item2Id,
+        user1Id,
+      );
+      logTest('Résultat obtenu après vote:', {
+        hasReordered: result.hasReordered,
+        positions: result.items.map((i: any) => ({
+          id: i.id,
+          position: i.position,
+          votes: i.votes.length,
+        })),
+      });
+
+      assert.equal(result.hasReordered, true, 'hasReordered doit être true');
+      assert.equal(result.items.length, 2, 'Doit contenir 2 éléments');
+      assert.equal(
+        result.items[0].id,
+        item2Id,
+        'Track B doit être en 1ère position',
+      );
+      assert.equal(
+        result.items[0].position,
+        1,
+        'Position de Track B doit être 1',
+      );
+      assert.equal(
+        result.items[0].votes.length,
+        1,
+        'Track B doit avoir 1 vote',
+      );
+      assert.equal(
+        result.items[1].id,
+        item1Id,
+        'Track A doit passer en 2ème position',
+      );
+      assert.equal(
+        result.items[1].position,
+        2,
+        'Position de Track A doit être 2',
+      );
+
+      logTest(`✅ [SUCCESS] ${testName}`);
+    } catch (error) {
+      logError(testName, error);
+      throw error;
+    }
+  });
+
+  it("devrait annuler le vote (toggle) et réordonner à nouveau si l'utilisateur re-clique", async () => {
+    const testName = 'Annulation de vote (Toggle)';
+    try {
+      logTest(`Exécution: ${testName}`);
+      logTest('1. Premier clic : vote pour item2...');
+      await PlaylistService.addVoteToTrack(playlistId, item2Id, user1Id);
+
+      logTest('2. Deuxième clic : annulation du vote sur item2...');
+      const result = await PlaylistService.addVoteToTrack(
+        playlistId,
+        item2Id,
+        user1Id,
+      );
+
+      logTest('Résultat obtenu après annulation:', {
+        hasReordered: result.hasReordered,
+        positions: result.items.map((i: any) => ({
+          id: i.id,
+          position: i.position,
+          votes: i.votes.length,
+        })),
+      });
+
+      assert.equal(
+        result.hasReordered,
+        true,
+        "hasReordered doit être true lors du retour à l'état initial",
+      );
+      assert.equal(
+        result.items[0].id,
+        item1Id,
+        'Track A doit repasser en 1ère position',
+      );
+      assert.equal(
+        result.items[0].position,
+        1,
+        'Position de Track A doit être 1',
+      );
+      assert.equal(
+        result.items[0].votes.length,
+        0,
+        'Track A doit avoir 0 vote',
+      );
+      assert.equal(
+        result.items[1].id,
+        item2Id,
+        'Track B doit repasser en 2ème position',
+      );
+      assert.equal(
+        result.items[1].position,
+        2,
+        'Position de Track B doit être 2',
+      );
+
+      logTest(`✅ [SUCCESS] ${testName}`);
+    } catch (error) {
+      logError(testName, error);
+      throw error;
+    }
+  });
+
+  it("ne doit pas émettre de changement d'ordre (hasReordered: false) si le vote ne modifie pas le classement", async () => {
+    const testName = "Vote sans changement d'ordre";
+    try {
+      logTest(`Exécution: ${testName}`);
+      logTest('User 1 vote pour Track A (déjà en 1ère position)...');
+
+      const result = await PlaylistService.addVoteToTrack(
+        playlistId,
+        item1Id,
+        user1Id,
+      );
+      logTest('Résultat obtenu:', {
+        hasReordered: result.hasReordered,
+        positions: result.items.map((i: any) => ({
+          id: i.id,
+          position: i.position,
+          votes: i.votes.length,
+        })),
+      });
+
+      assert.equal(
+        result.hasReordered,
+        false,
+        "hasReordered doit être false car le classement n'a pas changé",
+      );
+      assert.equal(result.items[0].id, item1Id, 'Track A reste 1er');
+      assert.equal(result.items[0].position, 1, 'Position de Track A reste 1');
+      assert.equal(
+        result.items[0].votes.length,
+        1,
+        'Track A a maintenant 1 vote',
+      );
+
+      logTest(`✅ [SUCCESS] ${testName}`);
+    } catch (error) {
+      logError(testName, error);
+      throw error;
+    }
+  });
+});
+
+==================== ./backend/tsconfig.json ====================
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+
+    "rootDir": "./src",
+    "outDir": "./dist",
+
+    "strict": true,
+    "esModuleInterop": true
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist"]
+}
+==================== ./backend/package.json ====================
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/index.ts",
+    "build": "tsc",
+    "start": "node --env-file=.env dist/index.js",
+    "test": "node --env-file=.env --import tsx --test --test-concurrency=1 test/**/*.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^26.4.0",
+    "@types/nodemailer": "^8.0.1",
+    "@types/pg": "^8.23.1",
+    "@types/socket.io": "^3.0.2",
+    "dotenv": "^17.4.2",
+    "prettier": "^3.9.6",
+    "prisma": "^7.10.0",
+    "tsx": "^4.23.12",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.0",
+    "@prisma/client": "^7.10.0",
+    "axios": "^1.20.0",
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "google-auth-library": "^11.0.2",
+    "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^10.0.0",
+    "pg": "^8.23.0",
+    "socket.io": "^4.8.3"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.0",
+    "mysql2": "^3.22.0"
+  }
+}
+
+==================== ./backend/src/services/deezerService.ts ====================
+import axios from 'axios';
+import { Provider } from '@prisma/client';
+
+export interface ExternalTrackDTO {
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  provider: Provider;
+  providerId: string;
+  url: string;
+  coverImageUrl?: string;
+}
+
+export class DeezerService {
+  private static BASE_URL = 'https://api.deezer.com';
+
+  static async searchTracks(query: string): Promise<ExternalTrackDTO[]> {
+    if (!query) return [];
+
+    const response = await axios.get(`${this.BASE_URL}/search`, {
+      params: { q: query, limit: 20 },
+    });
+
+    return response.data.data.map((track: any) => ({
+      title: track.title,
+      artist: track.artist.name,
+      album: track.album.title,
+      duration: track.duration,
+      provider: Provider.DEEZER,
+      providerId: track.id.toString(),
+      url: track.link,
+      coverImageUrl: track.album.cover_medium,
+    }));
+  }
+}
+
+==================== ./backend/src/services/userService.ts ====================
+import bcrypt from 'bcrypt';
+import prisma from '../prisma';
+import jwt from 'jsonwebtoken';
+
+import { randomBytes, createHash } from "crypto";
+import { EmailService } from "./emailService";
+
+import { GoogleAuthService } from "./googleAuthService";
+
+export class UserService {
+  static async createUser(data: {
+    email: string;
+    password?: string;
+    name: string;
+  }) {
+    const existingUser = await prisma.user.findUnique({
+      where: { email: data.email },
+    });
+
+    if (existingUser) {
+      throw new Error('Un utilisateur avec cet email existe déjà.');
+    }
+
+    let passwordHash: string | undefined = undefined;
+    if (data.password) {
+      passwordHash = await bcrypt.hash(data.password, 10);
+    }
+
+    const user = await prisma.user.create({
+      data: {
+        email: data.email,
+        name: data.name,
+        passwordHash,
+      },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        createdAt: true,
+      },
+    });
+
+    const verificationToken =
+      await this.createEmailVerificationToken(user.id);
+
+    await EmailService.sendVerificationEmail(
+      user.email,
+      verificationToken,
+    );
+
+    return user;
+  }
+
+  static async loginUser(email: string, password: string) {
+    try {
+      const user = await prisma.user.findUnique({
+        where: { email },
+      });
+
+      if (!user || !user.passwordHash) {
+        throw new Error('Email ou mot de passe incorrect.');
+      }
+
+      const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+      if (!isPasswordValid) {
+        throw new Error('Email ou mot de passe incorrect.');
+      }
+
+      if (!user.emailVerified) {
+        throw new Error("Email not verified");
+      }
+
+      const token = await this.generateJWT(user.id);
+
+      return token;
+    } catch (error) {
+      console.error("Erreur lors de la connexion de l'utilisateur:", error);
+      throw new Error(
+        'Erreur lors de la connexion. Veuillez réessayer plus tard.',
+      );
+    }
+  }
+
+  static async generateJWT(userId: string) {
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret) {
+      throw new Error('JWT_SECRET is missing');
+    }
+
+    const token = jwt.sign({ userId }, jwtSecret, { expiresIn: '1h' });
+    return token;
+  }
+
+  static async getUserByEmail(email: string) {
+    return prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        emailVerified: true,
+        name: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  static async getUserPlaylists(userId: string) {
+    return prisma.playlist.findMany({
+      where: { ownerId: userId },
+      select: {
+        id: true,
+        title: true,
+        isPublic: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  static async createEmailVerificationToken(userId: string) {
+    const token = randomBytes(32).toString("hex");
+
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+    await prisma.emailVerificationToken.upsert({
+      where: { userId },
+      update: {
+        tokenHash,
+        expiresAt,
+      },
+      create: {
+        userId,
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    return token;
+  }
+
+  static async verifyEmail(token: string) {
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const verification =
+      await prisma.emailVerificationToken.findUnique({
+        where: { tokenHash },
+      });
+
+    if (!verification) {
+      throw new Error("Token invalide.");
+    }
+
+    if (verification.expiresAt < new Date()) {
+      throw new Error("Token expiré.");
+    }
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: verification.userId },
+        data: { emailVerified: true },
+      }),
+
+      prisma.emailVerificationToken.delete({
+        where: { id: verification.id },
+      }),
+    ]);
+  }
+
+  static async forgotPassword(email: string) {
+    const user = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user) {
+      return;
+    }
+
+    const token = randomBytes(32).toString("hex");
+
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+    await prisma.passwordResetToken.upsert({
+      where: { userId: user.id },
+      update: {
+        tokenHash,
+        expiresAt,
+      },
+      create: {
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+      },
+    });
+
+    await EmailService.sendPasswordResetEmail(user.email, token);
+  }
+
+  static async resetPassword(token: string, password: string) {
+    const tokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const resetToken = await prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+    });
+
+    if (!resetToken) {
+      throw new Error("Token invalide.");
+    }
+
+    if (resetToken.expiresAt < new Date()) {
+      throw new Error("Token expiré.");
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: resetToken.userId },
+        data: { passwordHash },
+      }),
+
+      prisma.passwordResetToken.delete({
+        where: { id: resetToken.id },
+      }),
+    ]);
+  }
+
+  static async loginWithGoogle(idToken: string) {
+    const googleUser = await GoogleAuthService.verifyToken(idToken);
+
+    const socialAccount = await prisma.socialAccount.findUnique({
+      where: {
+        provider_providerAccountId: {
+          provider: "GOOGLE",
+          providerAccountId: googleUser.googleId,
+        },
+      },
+      include: {
+        user: true,
+      },
+    });
+
+    let user;
+
+    if (socialAccount) {
+      user = socialAccount.user;
+    } else {
+      const existingUser = await prisma.user.findUnique({
+        where: {
+          email: googleUser.email,
+        },
+      });
+
+      if (existingUser) {
+        throw new Error("Google account must be linked first");
+      }
+
+      user = await prisma.user.create({
+        data: {
+          email: googleUser.email,
+          name: googleUser.name,
+          emailVerified: true,
+          socialAccounts: {
+            create: {
+              provider: "GOOGLE",
+              providerAccountId: googleUser.googleId,
+            },
+          },
+        },
+      });
+    }
+
+    const token = await this.generateJWT(user.id);
+
+    return {
+      token,
+      user,
+    };
+  }
+}
+
+==================== ./backend/src/services/playlistService.ts ====================
+import prisma from '../prisma';
+
+export class PlaylistService {
+  static async createPlaylist(
+    title: string,
+    isPublic: boolean,
+    ownerId: string,
+  ) {
+    return prisma.playlist.create({
+      data: {
+        title,
+        isPublic,
+        ownerId,
+      },
+    });
+  }
+
+  static async addMemberToPlaylist(playlistId: string, userId: string) {
+    return prisma.playlistMember.create({
+      data: {
+        playlistId,
+        userId,
+      },
+    });
+  }
+
+  static async removeMemberFromPlaylist(playlistId: string, userId: string) {
+    return prisma.playlistMember.deleteMany({
+      where: {
+        playlistId,
+        userId,
+      },
+    });
+  }
+
+  static async addTrackToPlaylist(
+    playlistId: string,
+    trackId: string,
+    addedById: string,
+  ) {
+    const lastItem = await prisma.playlistItem.findFirst({
+      where: { playlistId },
+      orderBy: { position: 'desc' },
+    });
+
+    const position = lastItem ? lastItem.position + 1 : 1;
+
+    return prisma.playlistItem.create({
+      data: {
+        playlistId,
+        trackId,
+        addedById,
+        position,
+      },
+      include: { track: true },
+    });
+  }
+
+  static async deletePlaylist(playlistId: string, userId: string) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== userId) {
+      throw new Error('Unauthorized');
+    }
+
+    return prisma.playlist.delete({
+      where: { id: playlistId },
+    });
+  }
+
+  static async updatePlaylist(
+    playlistId: string,
+    title: string,
+    isPublic: boolean,
+    userId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== userId) {
+      throw new Error('Unauthorized');
+    }
+
+    return prisma.playlist.update({
+      where: { id: playlistId },
+      data: { title, isPublic },
+    });
+  }
+
+  static async removeTrackFromPlaylist(
+    playlistId: string,
+    trackId: string,
+    userId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== userId) {
+      throw new Error('Unauthorized');
+    }
+
+    return prisma.playlistItem.deleteMany({
+      where: { playlistId, trackId },
+    });
+  }
+
+  static async addVoteToTrack(
+    playlistId: string,
+    itemId: string,
+    userId: string,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      const existingVoteOnTrack = await tx.musicTrackVote.findUnique({
+        where: { itemId_userId: { itemId, userId } },
+      });
+
+      let hasRemoved = false;
+
+      if (existingVoteOnTrack) {
+        await tx.musicTrackVote.delete({
+          where: { itemId_userId: { itemId, userId } },
+        });
+        hasRemoved = true;
+      } else {
+        await tx.musicTrackVote.deleteMany({
+          where: {
+            playlistId,
+            userId,
+          },
+        });
+
+        await tx.musicTrackVote.create({
+          data: { playlistId, itemId, userId },
+        });
+      }
+
+      const currentItems = await tx.playlistItem.findMany({
+        where: { playlistId },
+        select: { id: true, position: true },
+      });
+
+      const sortedItems = await tx.playlistItem.findMany({
+        where: { playlistId },
+        include: { track: true, votes: true },
+        orderBy: [{ votes: { _count: 'desc' } }, { createdAt: 'asc' }],
+      });
+
+      let hasReordered = false;
+
+      for (let index = 0; index < sortedItems.length; index++) {
+        const item = sortedItems[index];
+        const newPosition = index + 1;
+        const oldPosition = currentItems.find(
+          (i) => i.id === item.id,
+        )?.position;
+
+        if (oldPosition !== newPosition) {
+          hasReordered = true;
+
+          await tx.playlistItem.update({
+            where: { id: item.id },
+            data: { position: newPosition },
+          });
+          item.position = newPosition;
+        }
+      }
+
+      return {
+        hasRemoved,
+        hasReordered,
+        items: sortedItems,
+      };
+    });
+  }
+
+  static async removeVoteFromTrack(
+    playlistId: string,
+    itemId: string,
+    userId: string,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      const existingVote = await tx.musicTrackVote.findUnique({
+        where: { itemId_userId: { itemId, userId } },
+      });
+
+      if (existingVote) {
+        await tx.musicTrackVote.delete({
+          where: { itemId_userId: { itemId: existingVote.itemId, userId } },
+        });
+      } else {
+        throw new Error('Vote not found');
+      }
+
+      const currentItems = await tx.playlistItem.findMany({
+        where: { playlistId },
+        select: { id: true, position: true },
+      });
+
+      const sortedItems = await tx.playlistItem.findMany({
+        where: { playlistId },
+        include: { track: true, votes: true },
+        orderBy: [{ votes: { _count: 'desc' } }, { createdAt: 'asc' }],
+      });
+
+      let hasReordered = false;
+
+      for (let index = 0; index < sortedItems.length; index++) {
+        const item = sortedItems[index];
+        const newPosition = index + 1;
+        const oldPosition = currentItems.find(
+          (i) => i.id === item.id,
+        )?.position;
+
+        if (oldPosition !== newPosition) {
+          hasReordered = true;
+
+          await tx.playlistItem.update({
+            where: { id: item.id },
+            data: { position: newPosition },
+          });
+          item.position = newPosition;
+        }
+      }
+
+      return {
+        hasReordered,
+        items: sortedItems,
+      };
+    });
+  }
+
+  static async getPlaylistWithtracks(playlistId: string) {
+    return prisma.playlist.findUnique({
+      where: { id: playlistId },
+      include: {
+        items: {
+          orderBy: { position: 'asc' },
+          include: { track: true, votes: true },
+        },
+      },
+    });
+  }
+}
+
+==================== ./backend/src/services/emailService.ts ====================
+import nodemailer from "nodemailer";
+
+const transporter = nodemailer.createTransport({
+  host: process.env.SMTP_HOST || "localhost",
+  port: Number(process.env.SMTP_PORT) || 1025,
+  secure: false,
+});
+
+export class EmailService {
+  static async sendVerificationEmail(email: string, token: string) {
+    const verificationUrl =
+      `http://localhost:3000/api/auth/verify-email?token=${token}`;
+
+    await transporter.sendMail({
+      from: "Music Room <no-reply@music-room.local>",
+      to: email,
+      subject: "Verify your Music Room account",
+      text: `Verify your account: ${verificationUrl}`,
+    });
+  }
+
+  static async sendPasswordResetEmail(email: string, token: string) {
+    const resetUrl =
+      `http://localhost:8081/reset-password?token=${token}`;
+
+    await transporter.sendMail({
+      from: "Music Room <no-reply@music-room.local>",
+      to: email,
+      subject: "Reset your Music Room password",
+      text: `Reset your password: ${resetUrl}`,
+    });
+  }
+}
+==================== ./backend/src/services/googleAuthService.ts ====================
+import { OAuth2Client } from "google-auth-library";
+
+const googleClient = new OAuth2Client();
+
+export class GoogleAuthService {
+  static async verifyToken(idToken: string) {
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+
+    const payload = ticket.getPayload();
+
+    if (
+        !payload ||
+        !payload.sub ||
+        !payload.email ||
+        !payload.email_verified
+    ) {
+        throw new Error("Invalid Google token");
+    }
+
+    return {
+      googleId: payload.sub,
+      email: payload.email,
+      name: payload.name || payload.email,
+    };
+  }
+}
+==================== ./backend/src/services/trackService.ts ====================
+import prisma from '../prisma';
+import { DeezerService, ExternalTrackDTO } from './deezerService';
+
+export class TrackService {
+  // Recherche en direct via Deezer
+  static async searchExternal(query: string) {
+    return DeezerService.searchTracks(query);
+  }
+
+  // Sauvegarde un morceau en DB s'il n'existe pas encore (Upsert)
+  static async findOrCreateTrack(data: ExternalTrackDTO) {
+    const existingTrack = await prisma.musicTrack.findUnique({
+      where: {
+        providerId_provider: {
+          providerId: data.providerId,
+          provider: data.provider,
+        },
+      },
+    });
+
+    if (existingTrack) {
+      return existingTrack;
+    }
+
+    return prisma.musicTrack.create({
+      data: {
+        title: data.title,
+        artist: data.artist,
+        album: data.album,
+        duration: data.duration,
+        provider: data.provider,
+        providerId: data.providerId,
+        url: data.url,
+        coverImageUrl: data.coverImageUrl,
+      },
+    });
+  }
+}
+
+==================== ./backend/src/socket.ts ====================
+import { Server as HTTPServer } from 'http';
+import { Server, Socket } from 'socket.io';
+
+let io: Server | null = null;
+
+export const initSocket = (httpServer: HTTPServer): Server => {
+  io = new Server(httpServer, {
+    cors: {
+      origin: true,
+      methods: ['GET', 'POST'],
+    },
+  });
+
+  io.on('connection', (socket: Socket) => {
+    console.log(`Client connecté : ${socket.id}`);
+
+    socket.on('join_playlist', (playlistId: string) => {
+      socket.join(`playlist:${playlistId}`);
+      console.log(`Client ${socket.id} a rejoint la playlist ${playlistId}`);
+    });
+
+    socket.on('leave_playlist', (playlistId: string) => {
+      socket.leave(`playlist:${playlistId}`);
+    });
+
+    socket.on('disconnect', () => {
+      console.log(`Client déconnecté : ${socket.id}`);
+    });
+  });
+
+  return io;
+};
+
+export const getIO = (): Server => {
+  if (!io) {
+    throw new Error("Socket.io n'a pas été initialisé !");
+  }
+  return io;
+};
+
+==================== ./backend/src/prisma.ts ====================
+import 'dotenv/config';
+import { Pool } from 'pg';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '@prisma/client';
+
+const connectionString = process.env.DATABASE_URL;
+
+if (!connectionString) {
+  throw new Error('DATABASE_URL est introuvable. Vérifiez votre fichier .env');
+}
+
+const pool = new Pool({ connectionString });
+
+const adapter = new PrismaPg(pool);
+
+const prisma = new PrismaClient({
+  adapter: adapter,
+});
+
+export default prisma;
+
+==================== ./backend/src/authMiddleware.ts ====================
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+
+export interface AuthRequest extends Request {
+  user?: any;
+}
+
+export class AuthMiddleware {
+  static auth(req: AuthRequest, res: Response, next: NextFunction) {
+    const auth = req.headers.authorization;
+    if (!auth) {
+      return res.status(401).json({ message: 'No token provided' });
+    }
+
+    if (!auth.startsWith('Bearer ')) {
+      return res.status(401).json({ message: 'Invalid token format' });
+    }
+
+    const token = auth.split(' ')[1];
+
+    try {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET!);
+      req.user = decoded;
+      next();
+    } catch (err: any) {
+      if (err.name === 'TokenExpiredError') {
+        return res.status(401).json({ message: 'Token expired' });
+      }
+      return res.status(401).json({ message: 'Invalid token' });
+    }
+  }
+}
+
+==================== ./backend/src/routes/userRoutes.ts ====================
+import { Router } from 'express';
+import { UserController } from '../controllers/userController';
+import { AuthMiddleware } from '../authMiddleware';
+
+const router = Router();
+
+router.get('/playlists', AuthMiddleware.auth, UserController.getUserPlaylists);
+
+router.post('/playlists', AuthMiddleware.auth, UserController.createPlaylist);
+
+router.patch(
+  '/playlists/:playlistId/visibility',
+  AuthMiddleware.auth,
+  UserController.togglePlaylistVisibility,
+);
+
+export default router;
+
+==================== ./backend/src/routes/authRoutes.ts ====================
+import { Router } from 'express';
+import { UserController } from '../controllers/userController';
+
+const router = Router();
+
+router.post('/register', UserController.register);
+router.post('/login', UserController.login);
+router.post("/verify-email", UserController.verifyEmail);
+router.post("/forgot-password", UserController.forgotPassword);
+router.post("/reset-password", UserController.resetPassword);
+router.post("/google", UserController.googleLogin);
+
+router.get("/verify-email", UserController.verifyEmailFromLink);
+
+export default router;
+
+==================== ./backend/src/routes/playlistRoutes.ts ====================
+import { Router } from 'express';
+import { PlaylistController } from '../controllers/playlistController';
+import { AuthMiddleware } from '../authMiddleware';
+
+const router = Router();
+
+router.use(AuthMiddleware.auth);
+
+router.post('/', PlaylistController.create);
+router.post('/:playlistId/items', PlaylistController.addTrack);
+router.post(
+  '/:playlistId/items/:itemId/vote',
+  PlaylistController.addVoteToTrack,
+);
+
+router.get('/:playlistId', PlaylistController.getPlaylistWithtracks);
+
+router.delete(
+  '/:playlistId/items/:itemId/vote',
+  PlaylistController.removeVoteFromTrack,
+);
+
+router.delete('/:playlistId/tracks/:trackId', PlaylistController.removeTrack);
+router.delete('/:playlistId', PlaylistController.delete);
+
+router.put('/:playlistId', PlaylistController.update);
+
+export default router;
+
+==================== ./backend/src/routes/trackRoutes.ts ====================
+import { Router } from 'express';
+import { TrackController } from '../controllers/trackController';
+import { AuthMiddleware } from '../authMiddleware';
+
+const router = Router();
+
+router.get('/search', AuthMiddleware.auth, TrackController.search);
+
+export default router;
+
+==================== ./backend/src/controllers/trackController.ts ====================
+import { Request, Response } from 'express';
+import { TrackService } from '../services/trackService';
+
+export class TrackController {
+  static async findOrCreate(req: Request, res: Response) {
+    try {
+      const trackData = req.body;
+      const track = await TrackService.findOrCreateTrack(trackData);
+      return res.status(200).json(track);
+    } catch (error) {
+      return res.status(500).json({
+        error: 'Erreur lors de la recherche ou de la création du morceau',
+      });
+    }
+  }
+
+  static async search(req: Request, res: Response) {
+    try {
+      const query = req.query.q as string;
+      if (!query) {
+        return res
+          .status(400)
+          .json({ error: 'Le paramètre de recherche "q" est requis.' });
+      }
+
+      const results = await TrackService.searchExternal(query);
+      return res.json(results);
+    } catch (error) {
+      console.error('Erreur recherche Deezer :', error);
+      return res
+        .status(500)
+        .json({ error: 'Erreur lors de la recherche de pistes.' });
+    }
+  }
+}
+
+==================== ./backend/src/controllers/userController.ts ====================
+import { Request, Response } from 'express';
+import { UserService } from '../services/userService';
+import { PlaylistService } from '../services/playlistService';
+import { Prisma } from '@prisma/client';
+
+export class UserController {
+  static async register(req: Request, res: Response) {
+    try {
+      const { email, password, name } = req.body;
+
+      if (!email || !password || !name) {
+        return res
+          .status(400)
+          .json({ error: 'Les champs email et name sont requis.' });
+      }
+
+      const user = await UserService.createUser({ email, password, name });
+      return res.status(201).json(user);
+    } catch (error: any) {
+      return res
+        .status(400)
+        .json({ error: error.message || 'Erreur lors de la création.' });
+    }
+  }
+
+  static async login(req: Request, res: Response) {
+    try {
+      const { email, password } = req.body;
+
+      if (!email || !password) {
+        return res
+          .status(400)
+          .json({ error: 'Les champs email et password sont requis.' });
+      }
+
+      const token = await UserService.loginUser(email, password);
+      return res.status(200).json({
+        token: token,
+        user: await UserService.getUserByEmail(email),
+      });
+    } catch (error: any) {
+      return res
+        .status(400)
+        .json({ error: error.message || 'Erreur lors de la connexion.' });
+    }
+  }
+
+  static async createPlaylist(req: Request, res: Response) {
+    try {
+      const { title, isPublic } = req.body;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const playlist = await PlaylistService.createPlaylist(
+        String(title),
+        Boolean(isPublic),
+        String(userId),
+      );
+
+      return res.status(201).json(playlist);
+    } catch (error: any) {
+      console.log('Erreur de creation de Playlist: ', error);
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return res.status(400).json({
+          error: 'Vous possédez déjà une playlist avec ce titre.',
+        });
+      }
+      return res.status(400).json({
+        error: error.message || 'Erreur lors de la création de la playlist.',
+      });
+    }
+  }
+
+  static async getUserPlaylists(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const playlists = await UserService.getUserPlaylists(userId);
+      return res.status(200).json(playlists);
+    } catch (error: any) {
+      console.log('Erreur de recuperation des Playlist du user: ', error);
+      return res.status(400).json({
+        error: error.message || 'Erreur lors de la récupération des playlists.',
+      });
+    }
+  }
+
+  static async togglePlaylistVisibility(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const userId = user?.userId;
+      const { playlistId } = req.params;
+
+      if (!userId) {
+        return res.status(401).json({ error: 'Non autorisé.' });
+      }
+
+      // Récupérer la playlist pour vérifier le propriétaire
+      const response = await PlaylistService.getPlaylistWithtracks(
+        String(playlistId),
+      );
+
+      const existingPlaylist = response;
+
+      if (!existingPlaylist) {
+        return res.status(404).json({ error: 'Playlist introuvable.' });
+      }
+
+      if (existingPlaylist.ownerId !== userId) {
+        return res.status(403).json({
+          error: "Vous n'êtes pas le propriétaire de cette playlist.",
+        });
+      }
+
+      const updatedPlaylist = await PlaylistService.updatePlaylist(
+        String(playlistId),
+        String(existingPlaylist.title),
+        !existingPlaylist.isPublic,
+        userId,
+      );
+
+      return res.status(200).json(updatedPlaylist);
+    } catch (error: any) {
+      return res.status(400).json({
+        error: error.message || 'Erreur lors du changement de visibilité.',
+      });
+    }
+  }
+
+  static async verifyEmail(req: Request, res: Response) {
+    try {
+      const { token } = req.body;
+
+      if (!token) {
+        return res.status(400).json({
+          error: "Token requis.",
+        });
+      }
+
+      await UserService.verifyEmail(token);
+
+      return res.status(200).json({
+        message: "Email vérifié.",
+      });
+    } catch (error: any) {
+      return res.status(400).json({
+        error: error.message,
+      });
+    }
+  }
+
+  static async verifyEmailFromLink(req: Request, res: Response) {
+    try {
+      const token = req.query.token;
+
+      if (typeof token !== "string") {
+        return res.status(400).send("Token invalide.");
+      }
+
+      await UserService.verifyEmail(token);
+
+      return res.status(200).send("Email vérifié avec succès.");
+    } catch (error: any) {
+      return res.status(400).send(error.message);
+    }
+  }
+
+  static async forgotPassword(req: Request, res: Response) {
+    try {
+      const { email } = req.body;
+
+      if (!email) {
+        return res.status(400).json({
+          error: "Email requis.",
+        });
+      }
+
+      await UserService.forgotPassword(email);
+
+      return res.status(200).json({
+        message:
+          "Si ce compte existe, un email de réinitialisation a été envoyé.",
+      });
+    } catch (error) {
+      return res.status(500).json({
+        error: "Erreur lors de la demande.",
+      });
+    }
+  }
+
+  static async resetPassword(req: Request, res: Response) {
+    try {
+      const { token, password } = req.body;
+
+      if (!token || !password) {
+        return res.status(400).json({
+          error: "Token et mot de passe requis.",
+        });
+      }
+
+      if (password.length < 8) {
+        return res.status(400).json({
+          error: "Le mot de passe doit contenir au moins 8 caractères.",
+        });
+      }
+
+      await UserService.resetPassword(token, password);
+
+      return res.status(200).json({
+        message: "Mot de passe modifié.",
+      });
+    } catch (error: any) {
+      return res.status(400).json({
+        error: error.message,
+      });
+    }
+  }
+
+  static async googleLogin(req: Request, res: Response) {
+    try {
+      const { idToken } = req.body;
+
+      if (!idToken) {
+        return res.status(400).json({
+          error: "Google token required",
+        });
+      }
+
+      const result = await UserService.loginWithGoogle(idToken);
+
+      return res.status(200).json(result);
+    } catch (error: any) {
+      return res.status(401).json({
+        error: error.message,
+      });
+    }
+  }
+}
+
+==================== ./backend/src/controllers/playlistController.ts ====================
+import { Request, Response } from 'express';
+import { PlaylistService } from '../services/playlistService';
+import { TrackService } from '../services/trackService';
+import { getIO } from '../socket';
+
+export class PlaylistController {
+  static async create(req: Request, res: Response) {
+    try {
+      const { title, isPublic } = req.body;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const playlist = await PlaylistService.createPlaylist(
+        title,
+        isPublic,
+        userId,
+      );
+      return res.status(201).json(playlist);
+    } catch (error) {
+      console.error("Détail de l'erreur de création de playlist :", error);
+      return res.status(500).json({ error: 'Erreur lors de la création' });
+    }
+  }
+
+  static async delete(req: Request, res: Response) {
+    try {
+      const { playlistId } = req.params;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      await PlaylistService.deletePlaylist(String(playlistId), String(userId));
+      return res.status(200).json({ message: 'Playlist supprimée' });
+    } catch (error) {
+      return res.status(500).json({ error: 'Erreur lors de la suppression' });
+    }
+  }
+
+  static async update(req: Request, res: Response) {
+    try {
+      const { playlistId } = req.params;
+      const { title, isPublic } = req.body;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const updatedPlaylist = await PlaylistService.updatePlaylist(
+        String(playlistId),
+        title,
+        isPublic,
+        String(userId),
+      );
+
+      return res.status(200).json(updatedPlaylist);
+    } catch (error) {
+      return res.status(500).json({ error: 'Erreur lors de la mise à jour' });
+    }
+  }
+
+  static async joinPlaylist(req: Request, res: Response) {
+    try {
+      const { playlistId } = req.params;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      await PlaylistService.addMemberToPlaylist(
+        String(playlistId),
+        String(userId),
+      );
+      getIO()
+        .to(`playlist:${playlistId}`)
+        .emit('join_playlist', {
+          playlistId: String(playlistId),
+          userId: String(userId),
+        });
+      return res.status(200).json({ message: 'Rejoint la playlist' });
+    } catch (error) {
+      return res.status(500).json({ error: 'Erreur lors de la jointure' });
+    }
+  }
+
+  static async leavePlaylist(req: Request, res: Response) {
+    try {
+      const { playlistId } = req.params;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      await PlaylistService.removeMemberFromPlaylist(
+        String(playlistId),
+        String(userId),
+      );
+      getIO()
+        .to(`playlist:${playlistId}`)
+        .emit('leave_playlist', {
+          playlistId: String(playlistId),
+          userId: String(userId),
+        });
+      return res.status(200).json({ message: 'Quitte la playlist' });
+    } catch (error) {
+      return res.status(500).json({ error: 'Erreur lors de la sortie' });
+    }
+  }
+
+  static async addTrack(req: Request, res: Response) {
+    try {
+      const { playlistId } = req.params;
+      const trackData = req.body;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const track = await TrackService.findOrCreateTrack(trackData);
+      const item = await PlaylistService.addTrackToPlaylist(
+        String(playlistId),
+        track.id,
+        String(userId),
+      );
+
+      getIO()
+        .to(`playlist:${playlistId}`)
+        .emit('track_added', {
+          playlistId: String(playlistId),
+          track: item,
+        });
+
+      return res.status(201).json(item);
+    } catch (error: any) {
+      console.error(
+        "Détail de l'erreur lors de l'ajout du morceau à la playlist :",
+        error,
+      );
+      return res
+        .status(500)
+        .json({ error: "Erreur lors de l'ajout du morceau à la playlist" });
+    }
+  }
+
+  static async removeTrack(req: Request, res: Response) {
+    try {
+      const { playlistId, trackId } = req.params;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      await PlaylistService.removeTrackFromPlaylist(
+        String(playlistId),
+        String(trackId),
+        String(userId),
+      );
+
+      getIO()
+        .to(`playlist:${playlistId}`)
+        .emit('track_removed', {
+          playlistId: String(playlistId),
+          trackId: String(trackId),
+        });
+
+      return res.status(200).json({ message: 'Morceau supprimé' });
+    } catch (error) {
+      return res
+        .status(500)
+        .json({ error: 'Erreur lors de la suppression du morceau' });
+    }
+  }
+
+  static async addVoteToTrack(req: Request, res: Response) {
+    try {
+      const playlistId = req.params.playlistId;
+      const itemId = req.params.itemId;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const result = await PlaylistService.addVoteToTrack(
+        String(playlistId),
+        String(itemId),
+        String(userId),
+      );
+
+      if (!result?.hasRemoved) {
+        getIO().to(`playlist:${playlistId}`).emit('add_vote_to_track', {
+          playlistId,
+          itemId,
+          userId,
+        });
+      } else {
+        getIO().to(`playlist:${playlistId}`).emit('remove_vote_from_track', {
+          playlistId,
+          itemId,
+          userId,
+        });
+      }
+
+      if (result?.hasReordered) {
+        getIO().to(`playlist:${playlistId}`).emit('track_reordered', {
+          playlistId,
+          items: result.items,
+        });
+      }
+
+      return res.status(200).json({ success: true, items: result?.items });
+    } catch (error: any) {
+      console.error(
+        "Détail de l'erreur lors de l'ajout du vote au morceau :",
+        error,
+      );
+      if (error.code === 'P2002' || error.code === 'P2034') {
+        return res.status(409).json({
+          success: false,
+          error: 'Opération simultanée détectée, veuillez réessayer.',
+        });
+      }
+      return res
+        .status(500)
+        .json({ success: false, error: 'Erreur lors du vote' });
+    }
+  }
+
+  static async removeVoteFromTrack(req: Request, res: Response) {
+    try {
+      const playlistId = req.params.playlistId;
+      const itemId = req.params.itemId;
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+          debugUserObj: user,
+        });
+      }
+
+      const result = await PlaylistService.removeVoteFromTrack(
+        String(playlistId),
+        String(itemId),
+        String(userId),
+      );
+
+      getIO()
+        .to(`playlist:${playlistId}`)
+        .emit('remove_vote_from_track', {
+          playlistId: String(playlistId),
+          itemId: String(itemId),
+          userId: String(userId),
+        });
+
+      if (result?.hasReordered) {
+        getIO()
+          .to(`playlist:${playlistId}`)
+          .emit('track_reordered', {
+            playlistId: String(playlistId),
+            items: result.items,
+          });
+      }
+
+      return res.status(200).json({ success: true, items: result?.items });
+    } catch (error) {
+      return res.status(500).json({
+        success: false,
+        error: 'Erreur lors de la suppression du vote',
+      });
+    }
+  }
+
+  static async getPlaylistWithtracks(req: Request, res: Response) {
+    try {
+      const { playlistId } = req.params;
+      const playlist = await PlaylistService.getPlaylistWithtracks(
+        String(playlistId),
+      );
+      return res.status(200).json(playlist);
+    } catch (error) {
+      return res.status(500).json({ error: 'Erreur lors de la récupération' });
+    }
+  }
+}
+
+==================== ./backend/src/index.ts ====================
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import { createServer } from 'http';
+import { initSocket } from './socket';
+
+import authRoutes from './routes/authRoutes';
+import trackRoutes from './routes/trackRoutes';
+import playlistRoutes from './routes/playlistRoutes';
+import userRoutes from './routes/userRoutes';
+
+const app = express();
+
+app.use(
+  cors({
+    origin: true,
+    credentials: true,
+  }),
+);
+const PORT = process.env.PORT || 3000;
+
+app.use(express.json());
+
+// Routes REST
+app.use('/api/auth', authRoutes);
+app.use('/api/tracks', trackRoutes);
+app.use('/api/playlists', playlistRoutes);
+app.use('/api/users', userRoutes);
+// Création du serveur HTTP natif
+const httpServer = createServer(app);
+
+// Initialisation de Socket.io
+initSocket(httpServer);
+
+// On lance httpServer et NON app.listen()
+httpServer.listen({ port: PORT, host: '0.0.0.0' }, () => {
+  console.log(`Backend running on port ${PORT}`);
+});
+==================== ./backend/prisma7.config.ts ====================
+// This file was generated by Prisma, and assumes you have installed the following:
+// npm install --save-dev prisma dotenv
+import 'dotenv/config';
+import { defineConfig } from 'prisma/config';
+
+export default defineConfig({
+  schema: 'prisma/schema.prisma',
+  migrations: {
+    path: 'prisma/migrations',
+    seed: 'tsx prisma/seed.ts',
+  },
+  datasource: {
+    url: process.env.DATABASE_URL,
+  },
+});
+
+==================== ./backend/.prettierrc ====================
+{
+  "semi": true,
+  "singleQuote": true,
+  "tabWidth": 2
+}
+==================== ./backend/Dockerfile ====================
+FROM node:22-slim AS builder
+
+RUN apt-get update && apt-get install -y \
+    openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY package*.json ./
+COPY prisma ./prisma/
+
+ENV NODE_ENV=development
+RUN npm ci
+
+COPY . .
+RUN npx prisma generate
+RUN npm run build
+
+FROM node:22-slim AS runner
+
+RUN apt-get update && apt-get install -y \
+    libnspr4 \
+    libasound2 \
+    libnss3 \
+    openssl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+COPY package*.json ./
+RUN npm ci --only=production
+
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/prisma ./prisma
+
+EXPOSE 3000
+
+CMD ["node", "dist/index.js"]
+==================== ./backend/.env.example ====================
+# Database
+DATABASE_URL="postgresql://root:password123@localhost:5432/musicroom?schema=public"
+
+# Authentication
+JWT_SECRET=CHANGE_ME
+
+# Google OAuth
+GOOGLE_CLIENT_ID=YOUR_GOOGLE_WEB_CLIENT_ID
+
+# Email / Mailpit
+SMTP_HOST=localhost
+SMTP_PORT=1025
+==================== ./backend/prisma/seed.ts ====================
+import { PrismaClient, Provider } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { Pool } from 'pg';
+import bcrypt from 'bcrypt';
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+});
+
+const adapter = new PrismaPg(pool);
+
+// 3. Passer l'adaptateur au client
+const prisma = new PrismaClient({ adapter });
+
+async function main() {
+  await prisma.playlistItem.deleteMany();
+  await prisma.musicTrack.deleteMany();
+  await prisma.playlist.deleteMany();
+  await prisma.user.deleteMany();
+
+  console.log('🌱 Démarrage du seeding...');
+
+  // Nettoyage des anciennes données
+  await prisma.playlistItem.deleteMany();
+  await prisma.playlist.deleteMany();
+  await prisma.user.deleteMany();
+
+  // Création du mot de passe haché
+  const passwordHash = await bcrypt.hash('superpassword123', 10);
+
+  // Création des deux utilisateurs de test
+  const user1 = await prisma.user.create({
+    data: {
+      email: 'alex@example.com',
+      passwordHash: passwordHash,
+      name: 'Alex',
+    },
+  });
+
+  const user2 = await prisma.user.create({
+    data: {
+      email: 'marie@example.com',
+      passwordHash: passwordHash,
+      name: 'Marie',
+    },
+  });
+
+  console.log(`👤 Utilisateurs créés : ${user1.name} et ${user2.name}`);
+
+  // Création d'une playlist de test avec l'ID utilisé par le mobile
+  const playlist = await prisma.playlist.create({
+    data: {
+      id: '809790bb-d9db-43d7-b718-9d848c1a2d9e',
+      title: 'Soirée Rock & Electro',
+      ownerId: user1.id,
+    },
+  });
+
+  console.log(`🎵 Playlist créée : ${playlist.title} (${playlist.id})`);
+
+  const t1 = await prisma.musicTrack.create({
+    data: {
+      title: 'Track A',
+      artist: 'Artist A',
+      provider: Provider.DEEZER,
+      providerId: '1001',
+      duration: 200,
+      url: 'https://www.deezer.com/track/1001',
+    },
+  });
+  const t2 = await prisma.musicTrack.create({
+    data: {
+      title: 'Track B',
+      artist: 'Artist B',
+      provider: Provider.DEEZER,
+      providerId: '1002',
+      duration: 400,
+      url: 'https://www.deezer.com/track/1002',
+    },
+  });
+
+  const item1 = await prisma.playlistItem.create({
+    data: {
+      playlistId: playlist.id,
+      trackId: t1.id,
+      position: 1,
+      addedById: user1.id,
+      createdAt: new Date('2026-01-01T10:00:00Z'),
+    },
+  });
+
+  const item2 = await prisma.playlistItem.create({
+    data: {
+      playlistId: playlist.id,
+      trackId: t2.id,
+      position: 2,
+      addedById: user1.id,
+      createdAt: new Date('2026-01-01T10:05:00Z'),
+    },
+  });
+}
+
+main()
+  .catch((e) => {
+    console.error('Erreur lors du seeding :', e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+    await pool.end();
+  });
+
+==================== ./backend/prisma/schema.prisma ====================
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Provider {
+  DEEZER
+  SPOTIFY
+  YOUTUBE
+  SOUNDCLOUD
+  YOUTUBEMUSIC
+  LOCAL
+}
+
+enum PlaylistMemberRole {
+  OWNER
+  COLLABORATOR
+  VOTER
+}
+
+enum AuthProvider {
+  GOOGLE
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  verificationToken EmailVerificationToken?
+  passwordHash  String?
+  passwordResetToken PasswordResetToken?
+  name          String
+  location      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  socialAccounts SocialAccount[]
+
+  // Relations
+  ownedPlaylists Playlist[]       @relation("PlaylistOwner")
+  collaborations PlaylistMember[]
+  addedItems     PlaylistItem[]
+  votes          MusicTrackVote[]
+}
+
+model MusicTrack {
+  id            String   @id @default(uuid())
+  title         String
+  artist        String
+  album         String?
+  duration      Int
+  provider      Provider
+  providerId    String
+  url           String
+  coverImageUrl String?
+  createdAt     DateTime @default(now())
+
+  playlistItems PlaylistItem[]
+
+  @@unique([providerId, provider])
+}
+
+model Playlist {
+  id        String   @id @default(uuid())
+  title     String
+  isPublic  Boolean  @default(true)
+  ownerId   String
+  owner     User     @relation("PlaylistOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  members PlaylistMember[]
+  items   PlaylistItem[]
+
+  @@unique([title, ownerId])
+}
+
+model PlaylistMember {
+  id         String             @id @default(uuid())
+  playlistId String
+  playlist   Playlist           @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       PlaylistMemberRole @default(COLLABORATOR)
+  joinedAt   DateTime           @default(now())
+
+  @@unique([playlistId, userId])
+}
+
+model PlaylistItem {
+  id         String     @id @default(uuid())
+  playlistId String
+  playlist   Playlist   @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  trackId    String
+  track      MusicTrack @relation(fields: [trackId], references: [id])
+
+  position  Int
+  addedById String
+  addedBy   User   @relation(fields: [addedById], references: [id])
+
+  votes     MusicTrackVote[]
+  createdAt DateTime         @default(now())
+
+  @@index([playlistId, position])
+}
+
+model MusicTrackVote {
+  id         String       @id @default(uuid())
+  itemId     String
+  item       PlaylistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  playlistId String
+  createdAt  DateTime     @default(now())
+
+  @@unique([itemId, userId])
+  @@unique([playlistId, userId])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model SocialAccount {
+  id                String       @id @default(uuid())
+  provider          AuthProvider
+  providerAccountId String
+  userId            String
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime     @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@unique([userId, provider])
+}
+==================== ./mobile/tsconfig.json ====================
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true
+  }
+}
+
+==================== ./mobile/package.json ====================
+{
+  "name": "mobile",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@expo/metro-runtime": "~57.0.15",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-navigation/native": "^7.3.18",
+    "@react-navigation/native-stack": "^7.18.10",
+    "@types/socket.io": "^3.0.2",
+    "expo": "~57.0.19",
+    "expo-clipboard": "^57.0.1",
+    "expo-status-bar": "~57.0.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-nitro-google-signin": "^2.1.0",
+    "react-native-nitro-modules": "^0.37.1",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-screens": "~4.26.0",
+    "react-native-web": "^0.21.2",
+    "socket.io-client": "^4.8.3"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.2",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start --port 8081 --host localhost",
+    "android": "expo start --host lan -c --android",
+    "ios": "expo run:ios",
+    "web": "expo start --web"
+  },
+  "private": true
+}
+
+==================== ./mobile/src/config.ts ====================
+import { Platform } from "react-native";
+
+const DEFAULT_API_URL = Platform.select({
+  android: "http://10.0.2.2:3000",
+  ios: "http://localhost:3000",
+  web: "http://localhost:3000",
+});
+
+export const API_URL =
+  process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL || "";
+
+export const API_BASE_URL = `${API_URL}/api`;
+==================== ./mobile/src/screens/ResetPasswordScreen.tsx ====================
+import React, { useState } from "react";
+import { Button, StyleSheet, Text, TextInput, View } from "react-native";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { RootStackParamList } from "../../App";
+import { API_BASE_URL } from "../config";
+
+type Props = NativeStackScreenProps<RootStackParamList, "ResetPassword">;
+
+export function ResetPasswordScreen({ route, navigation }: Props) {
+  const token = route.params?.token;
+
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function resetPassword() {
+    if (!token) {
+      setMessage("Token invalide.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setMessage("Les mots de passe ne correspondent pas.");
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          token,
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.error || "Reset failed");
+        return;
+      }
+
+      navigation.reset({
+        index: 0,
+        routes: [{ name: "Login" }],
+      });
+    } catch (error) {
+      setMessage("Erreur de connexion.");
+    }
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>New password</Text>
+
+      <TextInput
+        style={styles.input}
+        placeholder="New password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+      />
+
+      <TextInput
+        style={styles.input}
+        placeholder="Confirm password"
+        value={confirmPassword}
+        onChangeText={setConfirmPassword}
+        secureTextEntry
+      />
+
+      <Button title="Reset password" onPress={resetPassword} />
+
+      {message ? <Text style={styles.message}>{message}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 15,
+    backgroundColor: "#121212",
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: "bold",
+    color: "#fff",
+  },
+  input: {
+    width: 250,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#333",
+    borderRadius: 5,
+    backgroundColor: "#1e1e1e",
+    color: "#fff",
+  },
+  message: {
+    color: "#fff",
+  },
+});
+==================== ./mobile/src/screens/RegisterScreen.tsx ====================
+import React, { useState } from "react";
+import { Button, StyleSheet, Text, TextInput, View } from "react-native";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { RootStackParamList } from "../../App";
+import { API_BASE_URL } from "../config";
+
+type RegisterScreenProps = NativeStackScreenProps<
+  RootStackParamList,
+  "Register"
+>;
+
+export function RegisterScreen({ navigation }: RegisterScreenProps) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function register() {
+    if (!name || !email || !password) {
+      setMessage("Please fill all fields");
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/register`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.error || "Register failed");
+        return;
+      }
+
+      navigation.navigate("Login");
+    } catch (error) {
+      console.log("Register error:", error);
+      setMessage("Connection failed");
+    }
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Create account</Text>
+
+      <TextInput
+        style={styles.input}
+        placeholder="Name"
+        value={name}
+        onChangeText={setName}
+      />
+
+      <TextInput
+        style={styles.input}
+        placeholder="Email"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+      />
+
+      <TextInput
+        style={styles.input}
+        placeholder="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+      />
+
+      <Button title="Register" onPress={register} />
+
+      <Button
+        title="Already have an account"
+        onPress={() => navigation.navigate("Login")}
+      />
+
+      {message ? <Text style={styles.message}>{message}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 15,
+    backgroundColor: "#121212",
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: "bold",
+    color: "#fff",
+  },
+  input: {
+    width: 250,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#333",
+    borderRadius: 5,
+    backgroundColor: "#1e1e1e",
+    color: "#fff",
+  },
+  message: {
+    color: "#fff",
+  },
+});
+==================== ./mobile/src/screens/PlaylistScreen.tsx ====================
+import React, { useEffect, useState } from "react";
+import {
+  View,
+  Modal,
+  Text,
+  FlatList,
+  StyleSheet,
+  Button,
+  TextInput,
+  TouchableOpacity,
+} from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { io } from "socket.io-client";
+import { API_URL, API_BASE_URL } from "../config";
+import { RootStackParamList } from "../../App";
+
+type Props = NativeStackScreenProps<RootStackParamList, "Playlist">;
+
+export interface PlaylistItem {
+  id: string;
+  position: number;
+  track: {
+    id: string;
+    title: string;
+    artist: string;
+    url?: string;
+  };
+  votes?: any[];
+}
+
+const socket = io(API_URL, {
+  autoConnect: false,
+});
+
+export function PlaylistScreen({ route }: Props) {
+  const { playlistId } = route.params;
+  const [items, setItems] = useState<PlaylistItem[]>([]);
+
+  // États pour le formulaire d'ajout
+  const [trackTitle, setTrackTitle] = useState("");
+  const [trackArtist, setTrackArtist] = useState("");
+
+  useEffect(() => {
+    if (!socket.connected) {
+      socket.connect();
+    }
+    socket.emit("join_playlist", playlistId);
+
+    // Charger les pistes de la playlist
+    const fetchPlaylistDetails = async () => {
+      try {
+        const token = await AsyncStorage.getItem("authToken");
+        const response = await fetch(
+          `${API_BASE_URL}/playlists/${playlistId}`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+          },
+        );
+
+        if (response.ok) {
+          const data = await response.json();
+          setItems(data.items || []);
+        }
+      } catch (error) {
+        console.error("Erreur chargement playlist:", error);
+      }
+    };
+
+    fetchPlaylistDetails();
+
+    // Écoute des événements en temps réel via WebSockets
+    // 1. Ajout d'un morceau
+    socket.on(
+      "track_added",
+      (data: { playlistId: string; track: PlaylistItem }) => {
+        if (data.playlistId === playlistId) {
+          setItems((prevItems) => [...prevItems, data.track]);
+        }
+      },
+    );
+
+    // 2. Ajout d'un vote (mise à jour locale ciblée)
+    socket.on(
+      "add_vote_to_track",
+      (data: { playlistId: string; itemId: string; userId: string }) => {
+        if (data.playlistId === playlistId) {
+          setItems((prevItems) =>
+            prevItems.map((item) => {
+              if (item.id === data.itemId) {
+                const votes = item.votes || [];
+                return {
+                  ...item,
+                  votes: [...votes, { userId: data.userId }],
+                };
+              }
+              return item;
+            }),
+          );
+        }
+      },
+    );
+
+    // 3. Retrait d'un vote (mise à jour locale ciblée)
+    socket.on(
+      "remove_vote_from_track",
+      (data: { playlistId: string; itemId: string; userId: string }) => {
+        if (data.playlistId === playlistId) {
+          setItems((prevItems) =>
+            prevItems.map((item) => {
+              if (item.id === data.itemId) {
+                return {
+                  ...item,
+                  votes: (item.votes || []).filter(
+                    (v) => v.userId !== data.userId,
+                  ),
+                };
+              }
+              return item;
+            }),
+          );
+        }
+      },
+    );
+
+    // 4. Suppression d'un morceau
+    socket.on(
+      "track_removed",
+      (data: { playlistId: string; trackId: string }) => {
+        if (data.playlistId === playlistId) {
+          setItems((prevItems) =>
+            prevItems.filter((item) => item.track.id !== data.trackId),
+          );
+        }
+      },
+    );
+
+    // 5. Réordonnancement complet (déclenché par le backend si les positions changent)
+    socket.on(
+      "track_reordered",
+      (data: { playlistId: string; items: PlaylistItem[] }) => {
+        if (data.playlistId === playlistId) {
+          setItems(data.items);
+        }
+      },
+    );
+
+    return () => {
+      socket.emit("leave_playlist", playlistId);
+      socket.off("track_added");
+      socket.off("track_reordered");
+      socket.off("add_vote_to_track");
+      socket.off("remove_vote_from_track");
+      socket.off("track_removed");
+      socket.disconnect();
+    };
+  }, [playlistId]);
+
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [isModalVisible, setIsModalVisible] = useState(false);
+
+  const handleSearchTracks = async () => {
+    if (!trackTitle && !trackArtist) return;
+
+    try {
+      const token = await AsyncStorage.getItem("authToken");
+      const trackInfo = `${encodeURIComponent(trackTitle)}+${encodeURIComponent(trackArtist)}`;
+
+      const searchResponse = await fetch(
+        `${API_BASE_URL}/tracks/search?q=${trackInfo}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        },
+      );
+
+      if (!searchResponse.ok) {
+        const errData = await searchResponse.json();
+        console.error("Erreur serveur lors de la recherche:", errData);
+        return;
+      }
+
+      const results = await searchResponse.json();
+
+      // On met à jour les résultats et on affiche la modale
+      setSearchResults(results);
+      setIsModalVisible(true);
+    } catch (error) {
+      console.error("Erreur lors de la recherche du morceau:", error);
+    }
+  };
+
+  const selectAndAddTrack = async (selectedTrack: any) => {
+    try {
+      const token = await AsyncStorage.getItem("authToken");
+
+      const response = await fetch(
+        `${API_BASE_URL}/playlists/${playlistId}/items`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            title: selectedTrack.title || trackTitle,
+            artist: selectedTrack.artist || trackArtist,
+            url: selectedTrack.trackUrl || selectedTrack.url,
+            provider: selectedTrack.provider || "deezer",
+            providerId: selectedTrack.providerId || selectedTrack.id,
+            duration: selectedTrack.duration || 0,
+          }),
+        },
+      );
+
+      if (response.ok) {
+        setTrackTitle("");
+        setTrackArtist("");
+        setSearchResults([]);
+        setIsModalVisible(false); // Ferme la modale
+      } else {
+        const errData = await response.json();
+        console.error("Erreur serveur lors de l'ajout:", errData);
+      }
+    } catch (error) {
+      console.error("Erreur lors de l'ajout du morceau:", error);
+    }
+  };
+
+  // Action pour voter
+  const handleVote = async (itemId: string) => {
+    try {
+      const token = await AsyncStorage.getItem("authToken");
+      await fetch(
+        `${API_BASE_URL}/playlists/${playlistId}/items/${itemId}/vote`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        },
+      );
+    } catch (error) {
+      console.error("Erreur lors du vote:", error);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.header}>Playlist collaborative</Text>
+
+      {/* Formulaire d'ajout de morceau */}
+      <View style={styles.addForm}>
+        <Text style={styles.subHeader}>Ajouter un morceau</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Titre du morceau"
+          value={trackTitle}
+          onChangeText={setTrackTitle}
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Artiste"
+          value={trackArtist}
+          onChangeText={setTrackArtist}
+        />
+        <Button title="Rechercher sur Deezer" onPress={handleSearchTracks} />
+      </View>
+
+      {/* Liste des morceaux */}
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <View style={styles.trackCard}>
+            <View style={styles.trackInfo}>
+              <Text style={styles.title}>{item.track.title}</Text>
+              <Text style={styles.artist}>{item.track.artist}</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.voteButton}
+              onPress={() => handleVote(item.id)}
+            >
+              <Text style={styles.voteText}>
+                {item.votes ? item.votes.length : 0}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      />
+
+      {/* LA MODALE S'AJOUTE ICI, JUSTE AVANT LA FERMETURE DU CONTENEUR */}
+      <Modal
+        visible={isModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Résultats de la recherche</Text>
+
+            <FlatList
+              data={searchResults}
+              keyExtractor={(item, index) =>
+                item.providerId?.toString() || index.toString()
+              }
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.resultCard}
+                  onPress={() => selectAndAddTrack(item)}
+                >
+                  <View style={styles.resultInfo}>
+                    <Text style={styles.resultTitle}>{item.title}</Text>
+                    <Text style={styles.resultArtist}>{item.artist}</Text>
+                  </View>
+                </TouchableOpacity>
+              )}
+            />
+
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={() => setIsModalVisible(false)}
+            >
+              <Text style={styles.closeButtonText}>Annuler</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    padding: 16,
+    backgroundColor: "#fff",
+  },
+  header: {
+    fontSize: 24,
+    fontWeight: "bold",
+    marginBottom: 16,
+  },
+  subHeader: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  addForm: {
+    marginBottom: 20,
+    padding: 12,
+    backgroundColor: "#f5f5f5",
+    borderRadius: 8,
+    gap: 8,
+  },
+  input: {
+    backgroundColor: "#fff",
+    padding: 8,
+    borderWidth: 1,
+    borderColor: "#ddd",
+    borderRadius: 4,
+  },
+  trackCard: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+  trackInfo: {
+    flex: 1,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  artist: {
+    fontSize: 14,
+    color: "#666",
+  },
+  voteButton: {
+    backgroundColor: "#e3f2fd",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+  },
+  voteText: {
+    color: "#1976d2",
+    fontWeight: "bold",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalContent: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 16,
+    maxHeight: "80%",
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  resultCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+  coverImage: {
+    width: 48,
+    height: 48,
+    borderRadius: 4,
+    marginRight: 12,
+  },
+  resultInfo: {
+    flex: 1,
+  },
+  resultTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  resultArtist: {
+    fontSize: 14,
+    color: "#666",
+  },
+  closeButton: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: "#eee",
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  closeButtonText: {
+    fontWeight: "bold",
+    color: "#333",
+  },
+});
+
+==================== ./mobile/src/screens/ForgotPasswordScreen.tsx ====================
+import React, { useState } from "react";
+import { Button, StyleSheet, Text, TextInput, View } from "react-native";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { RootStackParamList } from "../../App";
+import { API_BASE_URL } from "../config";
+
+type Props = NativeStackScreenProps<RootStackParamList, "ForgotPassword">;
+
+export function ForgotPasswordScreen({ navigation }: Props) {
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function forgotPassword() {
+    if (!email) {
+      setMessage("Email requis.");
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email }),
+      });
+
+      const data = await response.json();
+      setMessage(data.message || data.error);
+    } catch (error) {
+      setMessage("Erreur de connexion.");
+    }
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Forgot password</Text>
+
+      <TextInput
+        style={styles.input}
+        placeholder="Email"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+      />
+
+      <Button title="Send reset email" onPress={forgotPassword} />
+
+      <Button
+        title="Back to login"
+        onPress={() => navigation.navigate("Login")}
+      />
+
+      {message ? <Text style={styles.message}>{message}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 15,
+    backgroundColor: "#121212",
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: "bold",
+    color: "#fff",
+  },
+  input: {
+    width: 250,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#333",
+    borderRadius: 5,
+    backgroundColor: "#1e1e1e",
+    color: "#fff",
+  },
+  message: {
+    color: "#fff",
+  },
+});
+==================== ./mobile/src/screens/HomeScreen.tsx ====================
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  FlatList,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  Modal,
+} from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { RootStackParamList } from "../../App";
+import { API_BASE_URL } from "../config";
+
+type HomeScreenProps = NativeStackScreenProps<RootStackParamList, "Home">;
+
+interface TrackResult {
+  id?: string | number;
+  providerId?: string | number;
+  title: string;
+  artist: string;
+  url?: string;
+  trackUrl?: string;
+  provider?: string;
+  duration?: number;
+}
+
+interface Playlist {
+  id: string;
+  title: string;
+}
+
+export function HomeScreen({ navigation }: HomeScreenProps) {
+  const [targetPlaylistId, setTargetPlaylistId] = useState("");
+
+  // Champs de recherche
+  const [trackTitle, setTrackTitle] = useState("");
+  const [trackArtist, setTrackArtist] = useState("");
+  const [searchResults, setSearchResults] = useState<TrackResult[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Modale de sélection de playlist
+  const [userPlaylists, setUserPlaylists] = useState<Playlist[]>([]);
+  const [selectedTrack, setSelectedTrack] = useState<TrackResult | null>(null);
+  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [adding, setAdding] = useState(false);
+
+  // Rejoindre directement une playlist
+  const handleJoinPlaylist = () => {
+    if (!targetPlaylistId.trim()) {
+      return Alert.alert(
+        "Attention",
+        "Veuillez entrer un ID de playlist valide.",
+      );
+    }
+    navigation.navigate("Playlist", { playlistId: targetPlaylistId.trim() });
+  };
+
+  // Recherche via le backend (/tracks/search)
+  const handleSearchTracks = async () => {
+    if (!trackTitle.trim() && !trackArtist.trim()) return;
+
+    setSearching(true);
+    try {
+      const token = await AsyncStorage.getItem("authToken");
+      const trackInfo = `${encodeURIComponent(trackTitle)}+${encodeURIComponent(trackArtist)}`;
+
+      const searchResponse = await fetch(
+        `${API_BASE_URL}/tracks/search?q=${trackInfo}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        },
+      );
+
+      if (!searchResponse.ok) {
+        const errData = await searchResponse.json();
+        console.error("Erreur serveur lors de la recherche:", errData);
+        Alert.alert("Erreur", errData.error || "Échec de la recherche.");
+        return;
+      }
+
+      const results = await searchResponse.json();
+      setSearchResults(results);
+    } catch (error) {
+      console.error("Erreur lors de la recherche du morceau:", error);
+      Alert.alert("Erreur", "Impossible de joindre le serveur de recherche.");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  // Charger les playlists de l'utilisateur et ouvrir la modale
+  const openAddModal = async (track: TrackResult) => {
+    setSelectedTrack(track);
+    try {
+      const token = await AsyncStorage.getItem("authToken");
+      const response = await fetch(`${API_BASE_URL}/users/playlists`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await response.json();
+
+      if (response.ok) {
+        setUserPlaylists(data);
+        setIsModalVisible(true);
+      } else {
+        Alert.alert(
+          "Erreur",
+          data.error || "Impossible de charger vos playlists.",
+        );
+      }
+    } catch (err) {
+      Alert.alert(
+        "Erreur",
+        "Erreur réseau lors de la récupération des playlists.",
+      );
+    }
+  };
+
+  // Ajouter le morceau à la playlist sélectionnée (/playlists/:id/items)
+  const selectAndAddTrack = async (playlistId: string) => {
+    if (!selectedTrack) return;
+
+    setAdding(true);
+    try {
+      const token = await AsyncStorage.getItem("authToken");
+
+      const response = await fetch(
+        `${API_BASE_URL}/playlists/${playlistId}/items`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            title: selectedTrack.title || trackTitle,
+            artist: selectedTrack.artist || trackArtist,
+            url: selectedTrack.trackUrl || selectedTrack.url || "",
+            provider: selectedTrack.provider || "deezer",
+            providerId: (
+              selectedTrack.providerId ||
+              selectedTrack.id ||
+              ""
+            ).toString(),
+            duration: selectedTrack.duration || 0,
+          }),
+        },
+      );
+
+      if (response.ok) {
+        Alert.alert("Succès", `Morceau ajouté à la playlist !`);
+        setIsModalVisible(false);
+        setSelectedTrack(null);
+      } else {
+        const errData = await response.json();
+        console.error("Erreur serveur lors de l'ajout:", errData);
+        Alert.alert(
+          "Erreur",
+          errData.error || "Impossible d'ajouter le morceau.",
+        );
+      }
+    } catch (error) {
+      console.error("Erreur lors de l'ajout du morceau:", error);
+      Alert.alert("Erreur", "Erreur lors de l'ajout du morceau.");
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      {/* Bouton vers la page Utilisateur */}
+      <TouchableOpacity
+        style={styles.userButton}
+        onPress={() => navigation.navigate("User")}
+      >
+        <Text style={styles.userButtonText}>👤 Mon Profil & Playlists</Text>
+      </TouchableOpacity>
+
+      {/* Rejoindre par ID */}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Rejoindre une playlist par ID</Text>
+        <View style={styles.row}>
+          <TextInput
+            style={styles.input}
+            placeholder="ID de la playlist"
+            placeholderTextColor="#888"
+            value={targetPlaylistId}
+            onChangeText={setTargetPlaylistId}
+            autoCapitalize="none"
+          />
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={handleJoinPlaylist}
+          >
+            <Text style={styles.buttonText}>Rejoindre</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Formulaire de Recherche (Titre + Artiste) */}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Rechercher une musique</Text>
+        <TextInput
+          style={[styles.input, styles.mb10]}
+          placeholder="Titre du morceau"
+          placeholderTextColor="#888"
+          value={trackTitle}
+          onChangeText={setTrackTitle}
+        />
+        <View style={styles.row}>
+          <TextInput
+            style={styles.input}
+            placeholder="Artiste (Optionnel)"
+            placeholderTextColor="#888"
+            value={trackArtist}
+            onChangeText={setTrackArtist}
+            onSubmitEditing={handleSearchTracks}
+          />
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={handleSearchTracks}
+          >
+            <Text style={styles.buttonText}>Chercher</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Résultats de recherche */}
+      {searching ? (
+        <ActivityIndicator
+          size="large"
+          color="#1db954"
+          style={{ marginTop: 20 }}
+        />
+      ) : (
+        <FlatList
+          data={searchResults}
+          keyExtractor={(item, index) =>
+            (item.providerId || item.id || index).toString()
+          }
+          renderItem={({ item }) => (
+            <View style={styles.trackCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.trackTitle}>{item.title}</Text>
+                <Text style={styles.trackArtist}>{item.artist}</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.addButton}
+                onPress={() => openAddModal(item)}
+              >
+                <Text style={styles.addButtonText}>+ Ajouter</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          ListEmptyComponent={
+            trackTitle || trackArtist ? (
+              <Text style={styles.emptyText}>Aucun morceau trouvé.</Text>
+            ) : null
+          }
+        />
+      )}
+
+      {/* Modale de sélection de la playlist cible */}
+      <Modal visible={isModalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <Text style={styles.modalTitle}>Ajouter à quelle playlist ?</Text>
+            <Text style={styles.modalSubTitle}>{selectedTrack?.title}</Text>
+
+            {adding ? (
+              <ActivityIndicator
+                size="large"
+                color="#1db954"
+                style={{ marginVertical: 20 }}
+              />
+            ) : (
+              <FlatList
+                data={userPlaylists}
+                keyExtractor={(p) => p.id}
+                style={{ maxHeight: 250 }}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={styles.playlistOption}
+                    onPress={() => selectAndAddTrack(item.id)}
+                  >
+                    <Text style={styles.playlistOptionText}>{item.title}</Text>
+                  </TouchableOpacity>
+                )}
+                ListEmptyComponent={
+                  <Text style={styles.emptyText}>
+                    Aucune playlist disponible.
+                  </Text>
+                }
+              />
+            )}
+
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={() => setIsModalVisible(false)}
+            >
+              <Text style={styles.closeButtonText}>Annuler</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 15, backgroundColor: "#121212" },
+  userButton: {
+    backgroundColor: "#2a2a2a",
+    padding: 15,
+    borderRadius: 8,
+    alignItems: "center",
+    marginBottom: 15,
+    borderWidth: 1,
+    borderColor: "#3e3e3e",
+  },
+  userButtonText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  card: {
+    backgroundColor: "#1e1e1e",
+    padding: 15,
+    borderRadius: 8,
+    marginBottom: 15,
+  },
+  sectionTitle: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "bold",
+    marginBottom: 10,
+  },
+  row: { flexDirection: "row", gap: 10 },
+  mb10: { marginBottom: 10 },
+  input: {
+    flex: 1,
+    backgroundColor: "#2a2a2a",
+    color: "#fff",
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    height: 42,
+  },
+  actionButton: {
+    backgroundColor: "#1db954",
+    paddingHorizontal: 15,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 6,
+  },
+  buttonText: { color: "#fff", fontWeight: "bold" },
+  trackCard: {
+    backgroundColor: "#1e1e1e",
+    padding: 12,
+    borderRadius: 6,
+    marginBottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  trackTitle: { color: "#fff", fontWeight: "bold", fontSize: 14 },
+  trackArtist: { color: "#aaa", fontSize: 12, marginTop: 2 },
+  addButton: {
+    backgroundColor: "#2a2a2a",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: "#1db954",
+  },
+  addButtonText: { color: "#1db954", fontWeight: "bold", fontSize: 12 },
+  emptyText: { color: "#888", textAlign: "center", marginTop: 20 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.7)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  modalContainer: {
+    backgroundColor: "#1e1e1e",
+    borderRadius: 10,
+    padding: 20,
+    width: "100%",
+  },
+  modalTitle: { color: "#fff", fontSize: 18, fontWeight: "bold" },
+  modalSubTitle: { color: "#1db954", fontSize: 14, marginBottom: 15 },
+  playlistOption: {
+    padding: 12,
+    backgroundColor: "#2a2a2a",
+    borderRadius: 6,
+    marginBottom: 8,
+  },
+  playlistOptionText: { color: "#fff", fontWeight: "600" },
+  closeButton: {
+    marginTop: 10,
+    alignItems: "center",
+    padding: 10,
+  },
+  closeButtonText: { color: "#888", fontWeight: "bold" },
+});
+
+==================== ./mobile/src/screens/UserScreen.tsx ====================
+import React, { useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  FlatList,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet,
+  ActivityIndicator,
+  Alert,
+  Switch,
+} from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Clipboard from "expo-clipboard";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { RootStackParamList } from "../../App";
+import { API_BASE_URL } from "../config";
+
+interface Playlist {
+  id: string;
+  title: string;
+  isPublic: boolean;
+}
+
+type UserScreenProps = NativeStackScreenProps<RootStackParamList, "User">;
+
+export const UserScreen = ({ navigation }: UserScreenProps) => {
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [newPlaylistName, setNewPlaylistName] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+
+  const fetchPlaylists = async () => {
+    try {
+      const token = (await AsyncStorage.getItem("authToken"));
+      const response = await fetch(`${API_BASE_URL}/users/playlists`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json();
+
+      if (response.ok) {
+        setPlaylists(data);
+      } else {
+        Alert.alert(
+          "Erreur",
+          data.error || "Impossible de charger les playlists.",
+        );
+      }
+    } catch (err) {
+      Alert.alert("Erreur", "Impossible de charger les playlists.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreatePlaylist = async () => {
+    if (!newPlaylistName.trim()) {
+      return Alert.alert("Attention", "Saisis un nom de playlist.");
+    }
+
+    setCreating(true);
+    try {
+      const token = (await AsyncStorage.getItem("authToken"));
+      const response = await fetch(`${API_BASE_URL}/users/playlists`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: newPlaylistName,
+          isPublic: isPublic,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        setNewPlaylistName("");
+        setIsPublic(true);
+        fetchPlaylists();
+      } else {
+        Alert.alert("Erreur", data.error);
+      }
+    } catch (err) {
+      Alert.alert("Erreur", "Impossible de créer la playlist.");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleJoinPlaylist = (playlistId: string) => {
+    navigation.navigate("Playlist", { playlistId });
+  };
+
+  const handleCopyId = async (id: string) => {
+    await Clipboard.setStringAsync(id);
+    Alert.alert(
+      "Copié !",
+      "L'ID de la playlist a été copié dans le presse-papier.",
+    );
+  };
+
+  useEffect(() => {
+    fetchPlaylists();
+  }, []);
+
+  const handleLogout = async () => {
+    await AsyncStorage.removeItem("authToken");
+
+    navigation.reset({
+      index: 0,
+      routes: [{ name: "Login" }],
+    });
+  };
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Mes Playlists</Text>
+
+      {/* Formulaire de création */}
+      <View style={styles.createBox}>
+        <View style={styles.inputRow}>
+          <TextInput
+            style={styles.input}
+            placeholder="Nom de la nouvelle playlist"
+            placeholderTextColor="#888"
+            value={newPlaylistName}
+            onChangeText={setNewPlaylistName}
+          />
+          <TouchableOpacity
+            style={styles.createButton}
+            onPress={handleCreatePlaylist}
+            disabled={creating}
+          >
+            {creating ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.buttonText}>Créer</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.toggleRow}>
+          <Text style={styles.toggleLabel}>
+            Visibilité : {isPublic ? "Publique 🌐" : "Privée 🔒"}
+          </Text>
+          <Switch
+            value={isPublic}
+            onValueChange={setIsPublic}
+            trackColor={{ false: "#3e3e3e", true: "#1db954" }}
+            thumbColor={isPublic ? "#ffffff" : "#f4f3f4"}
+          />
+        </View>
+      </View>
+
+      {/* Liste des playlists avec affichage de l'ID */}
+      {loading ? (
+        <ActivityIndicator size="large" color="#1db954" />
+      ) : (
+        <FlatList
+          data={playlists}
+          keyExtractor={(item) => item.id.toString()}
+          renderItem={({ item }) => (
+            <View style={styles.playlistCard}>
+              <View style={styles.infoContainer}>
+                <Text style={styles.playlistName}>{item.title}</Text>
+
+                {/* Affichage de l'ID et bouton de copie */}
+                <TouchableOpacity
+                  style={styles.idContainer}
+                  onPress={() => handleCopyId(item.id)}
+                >
+                  <Text style={styles.playlistIdText} numberOfLines={1}>
+                    ID: {item.id}
+                  </Text>
+                  <Text style={styles.copyBadge}>📋 Copier</Text>
+                </TouchableOpacity>
+
+                {item.isPublic !== undefined && (
+                  <Text style={styles.playlistBadge}>
+                    {item.isPublic ? "Publique" : "Privée"}
+                  </Text>
+                )}
+              </View>
+
+              <TouchableOpacity
+                style={styles.joinButton}
+                onPress={() => handleJoinPlaylist(item.id)}
+              >
+                <Text style={styles.joinText}>Rejoindre</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>Aucune playlist trouvée.</Text>
+          }
+        />
+      )}
+      <TouchableOpacity onPress={handleLogout}>
+        <Text style={{ color: "red" }}>Déconnexion</Text>
+      </TouchableOpacity>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 20, backgroundColor: "#121212" },
+  title: { fontSize: 24, fontWeight: "bold", color: "#fff", marginBottom: 20 },
+  createBox: {
+    backgroundColor: "#1e1e1e",
+    padding: 15,
+    borderRadius: 8,
+    marginBottom: 20,
+    gap: 12,
+  },
+  inputRow: { flexDirection: "row" },
+  input: {
+    flex: 1,
+    backgroundColor: "#2a2a2a",
+    color: "#fff",
+    paddingHorizontal: 15,
+    borderRadius: 8,
+    marginRight: 10,
+    height: 45,
+  },
+  createButton: {
+    backgroundColor: "#1db954",
+    paddingHorizontal: 20,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 8,
+    height: 45,
+  },
+  buttonText: { color: "#fff", fontWeight: "bold" },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 5,
+  },
+  toggleLabel: { color: "#ccc", fontSize: 14 },
+  playlistCard: {
+    backgroundColor: "#1e1e1e",
+    padding: 16,
+    borderRadius: 8,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  infoContainer: { flex: 1, marginRight: 10 },
+  playlistName: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  idContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 4,
+    gap: 6,
+  },
+  playlistIdText: {
+    color: "#888",
+    fontSize: 12,
+    fontFamily: "monospace",
+    flexShrink: 1,
+  },
+  copyBadge: {
+    color: "#1db954",
+    fontSize: 11,
+    fontWeight: "bold",
+  },
+  playlistBadge: { color: "#666", fontSize: 11, marginTop: 2 },
+  joinButton: {
+    backgroundColor: "#2a2a2a",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#1db954",
+  },
+  joinText: { color: "#1db954", fontWeight: "bold", fontSize: 13 },
+  emptyText: { color: "#888", textAlign: "center", marginTop: 30 },
+});
+
+==================== ./mobile/src/screens/LoginScreen.tsx ====================
+import React, { useState } from "react";
+import { Button, StyleSheet, Text, TextInput, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { RootStackParamList } from "../../App";
+import { API_BASE_URL } from "../config";
+
+import { GoogleLoginButton } from "../components/GoogleLoginButton";
+
+type LoginScreenProps = NativeStackScreenProps<RootStackParamList, "Login">;
+
+export function LoginScreen({ navigation }: LoginScreenProps) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function login() {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email,
+          password: password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.error || "Login failed");
+        return;
+      }
+
+      if (data.token) {
+        await AsyncStorage.setItem("authToken", data.token);
+      }
+
+      setMessage("Login successful");
+
+      // Redirection vers l'écran des playlists (User) au lieu de la playlist par défaut
+      navigation.reset({
+        index: 0,
+        routes: [{ name: "Home" }],
+      });
+    } catch (error) {
+      console.log("Erreur de connexion:", error);
+      setMessage("Connection failed");
+    }
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>Music Room</Text>
+
+      <TextInput
+        style={styles.input}
+        placeholder="Email"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+      />
+
+      <TextInput
+        style={styles.input}
+        placeholder="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+      />
+
+      <Button title="Login" onPress={login} />
+
+      <GoogleLoginButton
+        onSuccess={() =>
+          navigation.reset({
+            index: 0,
+            routes: [{ name: "Home" }],
+          })
+        }
+        onError={setMessage}
+      />
+
+      <Button
+        title="Create account"
+        onPress={() => navigation.navigate("Register")}
+      />
+
+      <Button
+        title="Forgot password"
+        onPress={() => navigation.navigate("ForgotPassword")}
+      />
+
+      {message ? <Text style={styles.message}>{message}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 15,
+    backgroundColor: "#121212",
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: "bold",
+    color: "#fff",
+  },
+  input: {
+    width: 250,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#333",
+    borderRadius: 5,
+    backgroundColor: "#1e1e1e",
+    color: "#fff",
+  },
+  message: {
+    color: "#fff",
+    marginTop: 10,
+  },
+});
+
+==================== ./mobile/src/components/GoogleLoginButton.native.tsx ====================
+import React from "react";
+import { Button } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  GoogleOneTapSignIn,
+  isNoSavedCredentialFoundResponse,
+  isSuccessResponse,
+} from "react-native-nitro-google-signin";
+
+import { API_BASE_URL } from "../config";
+
+type Props = {
+  onSuccess: () => void;
+  onError: (message: string) => void;
+};
+
+const webClientId =
+  process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+
+if (webClientId) {
+  GoogleOneTapSignIn.configure({
+    webClientId,
+  });
+}
+
+export function GoogleLoginButton({
+  onSuccess,
+  onError,
+}: Props) {
+  async function loginWithGoogle() {
+    try {
+      if (!webClientId) {
+        onError("Google configuration missing");
+        return;
+      }
+
+      await GoogleOneTapSignIn.checkPlayServices();
+
+      let response = await GoogleOneTapSignIn.signIn();
+
+      if (isNoSavedCredentialFoundResponse(response)) {
+        response = await GoogleOneTapSignIn.createAccount();
+      }
+
+      if (isNoSavedCredentialFoundResponse(response)) {
+        response =
+          await GoogleOneTapSignIn.presentExplicitSignIn();
+      }
+
+      if (!isSuccessResponse(response)) {
+        onError("Google login cancelled");
+        return;
+      }
+
+      const idToken = response.data.idToken;
+
+      if (!idToken) {
+        onError("Google token missing");
+        return;
+      }
+
+      const backendResponse = await fetch(
+        `${API_BASE_URL}/auth/google`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ idToken }),
+        },
+      );
+
+      const data = await backendResponse.json();
+
+      if (!backendResponse.ok) {
+        onError(data.error || "Google login failed");
+        return;
+      }
+
+      await AsyncStorage.setItem(
+        "authToken",
+        data.token,
+      );
+
+      onSuccess();
+    } catch (error) {
+      console.log(error);
+      onError("Google login failed");
+    }
+  }
+
+  return (
+    <Button
+      title="Continue with Google"
+      onPress={loginWithGoogle}
+    />
+  );
+}
+==================== ./mobile/src/components/GoogleLoginButton.web.tsx ====================
+type Props = {
+  onSuccess: () => void;
+  onError: (message: string) => void;
+};
+
+export function GoogleLoginButton({
+  onSuccess,
+  onError,
+}: Props) {
+  return null;
+}
+==================== ./mobile/android/.gitignore ====================
+# OSX
+#
+.DS_Store
+
+# Android/IntelliJ
+#
+build/
+.idea
+.gradle
+local.properties
+*.iml
+*.hprof
+.cxx/
+
+# generated inline modules
+app/src/main/java/inline/
+
+# Bundle artifacts
+*.jsbundle
+
+==================== ./mobile/App.tsx ====================
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { NavigationContainer } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+
+import { RegisterScreen } from "./src/screens/RegisterScreen";
+import { LoginScreen } from "./src/screens/LoginScreen";
+import { HomeScreen } from "./src/screens/HomeScreen";
+import { UserScreen } from "./src/screens/UserScreen";
+import { PlaylistScreen } from "./src/screens/PlaylistScreen";
+import { ForgotPasswordScreen } from "./src/screens/ForgotPasswordScreen";
+import { ResetPasswordScreen } from "./src/screens/ResetPasswordScreen";
+
+export type RootStackParamList = {
+  Register: undefined;
+  Login: undefined;
+  Home: undefined;
+  User: undefined;
+  Playlist: { playlistId: string };
+  ForgotPassword: undefined;
+  ResetPassword: { token?: string };
+};
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+
+const linking = {
+  prefixes: ["http://localhost:8081", "myApp://"],
+  config: {
+    screens: {
+      Register: "register",
+      Login: "",
+      User: "user",
+      Playlist: "playlist/:playlistId",
+      ForgotPassword: "forgot-password",
+      ResetPassword: "reset-password",
+    },
+  },
+};
+
+export default function App() {
+  const [token, setToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadToken() {
+      const savedToken = await AsyncStorage.getItem("authToken");
+
+      setToken(savedToken);
+      setLoading(false);
+    }
+
+    loadToken();
+  }, []);
+
+  if (loading) {
+    return (
+      <View>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
+  return (
+    <NavigationContainer linking={linking}>
+      <Stack.Navigator initialRouteName={token ? "Home" : "Login"}>
+        <Stack.Screen
+          name="Register"
+          component={RegisterScreen}
+          options={{ title: "Créer un compte", headerShown: false }}
+        />
+
+        <Stack.Screen
+          name="Login"
+          component={LoginScreen}
+          options={{ title: "Connexion", headerShown: false }}
+        />
+
+        <Stack.Screen
+          name="Home"
+          component={HomeScreen}
+          options={{ title: "Home" }}
+        />
+
+        <Stack.Screen
+          name="User"
+          component={UserScreen}
+          options={{ title: "Mes Playlists", headerBackVisible: false }}
+        />
+
+        <Stack.Screen
+          name="Playlist"
+          component={PlaylistScreen}
+          options={{ title: "Playlist" }}
+        />
+
+        <Stack.Screen
+          name="ForgotPassword"
+          component={ForgotPasswordScreen}
+          options={{ headerShown: false }}
+        />
+
+        <Stack.Screen
+          name="ResetPassword"
+          component={ResetPasswordScreen}
+          options={{ headerShown: false }}
+        />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+==================== ./mobile/ios/Podfile.properties.json ====================
+{
+  "expo.jsEngine": "hermes",
+  "EX_DEV_CLIENT_NETWORK_INSPECTOR": "true",
+  "expo.inlineModules.watchedDirectories": "[]",
+  "expo.inlineModules.xcodeProjectTargets": "{\"mainTarget\":\"MusicRoom\",\"targets\":[]}"
+}
+
+==================== ./mobile/ios/.gitignore ====================
+# OSX
+#
+.DS_Store
+
+# Xcode
+#
+build/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata
+*.xccheckout
+*.moved-aside
+DerivedData
+*.hmap
+*.ipa
+*.xcuserstate
+project.xcworkspace
+.xcode.env.local
+
+# Bundle artifacts
+*.jsbundle
+
+# CocoaPods
+/Pods/
+
+==================== ./mobile/ios/MusicRoom/Images.xcassets/AppIcon.appiconset/Contents.json ====================
+{
+  "images": [
+    {
+      "filename": "App-Icon-1024x1024@1x.png",
+      "idiom": "universal",
+      "platform": "ios",
+      "size": "1024x1024"
+    }
+  ],
+  "info": {
+    "version": 1,
+    "author": "expo"
+  }
+}
+==================== ./mobile/ios/MusicRoom/Images.xcassets/Contents.json ====================
+{
+  "info" : {
+    "version" : 1,
+    "author" : "expo"
+  }
+}
+
+==================== ./mobile/app.json ====================
+{
+  "expo": {
+    "name": "Music Room",
+    "slug": "music-room",
+    "version": "1.0.0",
+
+    "android": {
+      "package": "com.musicroom.app"
+    },
+
+    "ios": {
+      "bundleIdentifier": "com.musicroom.app"
+    },
+
+    "plugins": [
+      [
+        "react-native-nitro-google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.1020383141577-v2tmgub60li4593k0o6pc72fuq8kfuo6"
+        }
+      ]
+    ]
+  }
+}
+==================== ./mobile/.env.example ====================
+EXPO_PUBLIC_API_URL=http://localhost:3000
+
+EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=YOUR_GOOGLE_WEB_CLIENT_ID
+==================== ./mobile/index.ts ====================
+import { registerRootComponent } from 'expo';
+
+import App from './App';
+
+// registerRootComponent calls AppRegistry.registerComponent('main', () => App);
+// It also ensures that whether you load the app in Expo Go or in a native build,
+// the environment is set up appropriately
+registerRootComponent(App);
+
+==================== ./.env.example ====================
+JWT_SECRET=CHANGE_ME
+GOOGLE_CLIENT_ID=YOUR_GOOGLE_WEB_CLIENT_ID
+==================== ./docker-compose.yml ====================
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: music_room_db
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: musicroom
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: music_room_backend
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: "postgresql://root:password123@postgres:5432/musicroom?schema=public"
+      PORT: 3000
+
+      JWT_SECRET: "${JWT_SECRET}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID}"
+
+      SMTP_HOST: "mailpit"
+      SMTP_PORT: 1025
+
+    depends_on:
+      - postgres
+      - mailpit
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: music_room_mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  pgdata:

@@ -7,13 +7,7 @@
     "outDir": "./dist",
 
     "strict": true,
-    "esModuleInterop": true,
-
-    "paths": {
-      "@prisma/client": ["./generated/prisma"],
-      "@prisma/client/*": ["./generated/prisma/*"],
-      "*": ["./src/*"],
-    }
+    "esModuleInterop": true
   },
   "include": ["src"],
   "exclude": ["node_modules", "dist"]

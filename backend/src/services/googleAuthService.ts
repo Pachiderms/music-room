@@ -11,10 +11,6 @@ export class GoogleAuthService {
 
     const payload = ticket.getPayload();
 
-    if (!payload || !payload.sub || !payload.email) {
-      throw new Error("Invalid Google token");
-    }
-
     if (
         !payload ||
         !payload.sub ||

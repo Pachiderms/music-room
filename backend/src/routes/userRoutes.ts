@@ -7,8 +7,6 @@ const router = Router();
 router.get('/playlists', AuthMiddleware.auth, UserController.getUserPlaylists);
 
 router.post('/playlists', AuthMiddleware.auth, UserController.createPlaylist);
-router.post('/register', UserController.register);
-router.post('/login', UserController.login);
 
 router.patch(
   '/playlists/:playlistId/visibility',
