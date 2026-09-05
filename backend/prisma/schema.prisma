@@ -27,6 +27,10 @@ enum PlaylistMemberRole {
   VOTER
 }
 
+enum AuthProvider {
+  GOOGLE
+}
+
 model User {
   id            String   @id @default(uuid())
   email         String   @unique
@@ -38,6 +42,7 @@ model User {
   location      String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  socialAccounts SocialAccount[]
 
   // Relations
   ownedPlaylists Playlist[]       @relation("PlaylistOwner")
@@ -135,4 +140,16 @@ model PasswordResetToken {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+}
+
+model SocialAccount {
+  id                String       @id @default(uuid())
+  provider          AuthProvider
+  providerAccountId String
+  userId            String
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime     @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@unique([userId, provider])
 }

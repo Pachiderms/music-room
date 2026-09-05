@@ -16,9 +16,11 @@
       [
         "react-native-nitro-google-signin",
         {
-          "iosUrlScheme": "com.googleusercontent.apps.TON_ID_ICI"
+          "iosUrlScheme": "com.googleusercontent.apps.1020383141577-v2tmgub60li4593k0o6pc72fuq8kfuo6.apps.googleusercontent.com"
         }
       ]
     ]
   }
 }
+
+// "androidUrlScheme": com.googleusercontent.apps.1020383141577-44b8u3btm827b1jatge06i9oa19j3ijc.apps.googleusercontent.com

@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../App";
 import { API_BASE_URL } from "../config";
 
+import { GoogleLoginButton } from "../components/GoogleLoginButton";
+
 type LoginScreenProps = NativeStackScreenProps<RootStackParamList, "Login">;
 
 export function LoginScreen({ navigation }: LoginScreenProps) {
@@ -70,6 +72,16 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
       />
 
       <Button title="Login" onPress={login} />
+
+      <GoogleLoginButton
+        onSuccess={() =>
+          navigation.reset({
+            index: 0,
+            routes: [{ name: "Home" }],
+          })
+        }
+        onError={setMessage}
+      />
 
       <Button
         title="Create account"
