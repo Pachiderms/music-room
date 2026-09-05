@@ -173,12 +173,12 @@ test('Edge Case MusicTrackVote : Blocage du double vote', async () => {
   });
 
   await prisma.musicTrackVote.create({
-    data: { itemId: item.id, userId: user.id },
+    data: { itemId: item.id, userId: user.id, playlistId: playlist.id },
   });
 
   try {
     await prisma.musicTrackVote.create({
-      data: { itemId: item.id, userId: user.id },
+      data: { itemId: item.id, userId: user.id, playlistId: playlist.id },
     });
     console.error(
       "[LOG ECHEC] Le double vote a été autorisé alors qu'il devait être bloqué !",
@@ -225,7 +225,7 @@ test("Edge Case Cascade Delete : La suppression d'une playlist nettoie les items
     });
 
     await prisma.musicTrackVote.create({
-      data: { itemId: item.id, userId: user.id },
+      data: { itemId: item.id, userId: user.id, playlistId: playlist.id },
     });
 
     await prisma.playlist.delete({ where: { id: playlist.id } });

@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../App";
 import { API_BASE_URL } from "../config";
 
+import { GoogleLoginButton } from "../components/GoogleLoginButton";
+
 type LoginScreenProps = NativeStackScreenProps<RootStackParamList, "Login">;
 
 export function LoginScreen({ navigation }: LoginScreenProps) {
@@ -33,7 +35,6 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
       }
 
       if (data.token) {
-        await AsyncStorage.setItem("userToken", data.token);
         await AsyncStorage.setItem("authToken", data.token);
       }
 
@@ -71,6 +72,26 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
       />
 
       <Button title="Login" onPress={login} />
+
+      <GoogleLoginButton
+        onSuccess={() =>
+          navigation.reset({
+            index: 0,
+            routes: [{ name: "Home" }],
+          })
+        }
+        onError={setMessage}
+      />
+
+      <Button
+        title="Create account"
+        onPress={() => navigation.navigate("Register")}
+      />
+
+      <Button
+        title="Forgot password"
+        onPress={() => navigation.navigate("ForgotPassword")}
+      />
 
       {message ? <Text style={styles.message}>{message}</Text> : null}
     </View>
