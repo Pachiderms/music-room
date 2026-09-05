@@ -21,8 +21,16 @@ services:
     environment:
       DATABASE_URL: "postgresql://root:password123@postgres:5432/musicroom?schema=public"
       PORT: 3000
+
+      JWT_SECRET: "${JWT_SECRET}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID}"
+
+      SMTP_HOST: "mailpit"
+      SMTP_PORT: 1025
+
     depends_on:
       - postgres
+      - mailpit
 
   mailpit:
     image: axllent/mailpit

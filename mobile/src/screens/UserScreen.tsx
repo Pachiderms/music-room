@@ -19,7 +19,7 @@ import { API_BASE_URL } from "../config";
 interface Playlist {
   id: string;
   title: string;
-  isPublic?: boolean;
+  isPublic: boolean;
 }
 
 type UserScreenProps = NativeStackScreenProps<RootStackParamList, "User">;

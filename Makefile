@@ -1,61 +1,48 @@
 COMPOSE = docker compose
 
-all: install generate up
+# Lance tout le projet
+all:
+	$(COMPOSE) up -d postgres mailpit
+	cd backend && npx prisma migrate deploy
+	$(COMPOSE) up -d --build backend
+	cd mobile && npm run web
 
-install-backend:
+# Première installation
+install:
 	cd backend && npm install
-
-install-mobile:
 	cd mobile && npm install
-
-install-all:
-	cd backend && npm install
-	cd mobile && npm install
-
-generate:
 	cd backend && npx prisma generate
 
-migrate: up
-	cd backend && npx prisma migrate dev --name init
-	cd backend && npx prisma generate
-
-validate:
-	cd backend && npx prisma validate
-
-# Démarre la base de données uniquement
-up:
+# Quand schema.prisma change
+migrate:
 	$(COMPOSE) up -d postgres
+	cd backend && npx prisma migrate dev
 
-# Démarre la base ET build/lance le backend dans Docker
-up-all:
-	$(COMPOSE) up -d --build
-
-# Mode développement local (base dans Docker + serveur Node hôte avec tsx watch)
+# Lance en mode dev
 dev:
-	docker compose up -d postgres
-	cd backend && npx prisma migrate dev 
-	cd backend && npx prisma db seed
+	$(COMPOSE) up -d postgres mailpit
+	cd backend && npx prisma migrate dev
 	cd backend && npm run dev
 
-# Mode production local (compilation TS puis exécution Node hors Docker)
-start: up
-	cd backend && npm run build && npm start
-
-# Exécution des tests automatisés
-test: up
+# Tests backend
+test:
+	$(COMPOSE) up -d postgres
+	cd backend && npx prisma migrate deploy
 	cd backend && npm test
 
-down:
+# Arrête Docker sans supprimer la DB
+clean:
 	$(COMPOSE) down
 
-# Logs de l'ensemble de la stack Docker (PostgreSQL + Backend)
-logs:
-	$(COMPOSE) logs -f
+# Nettoyage complet
+fclean:
+	$(COMPOSE) down -v --rmi local --remove-orphans
+	rm -rf backend/node_modules
+	rm -rf backend/dist
+	rm -rf mobile/node_modules
+	rm -rf mobile/.expo
 
-# Nettoyage complet (conteneurs + volumes anonymes)
-clean:
-	$(COMPOSE) down -v
+# Repart complètement de zéro
+re: fclean install all
 
-re: clean all
-
-.PHONY: all install generate migrate validate up up-all dev start test down logs clean re
+.PHONY: all install migrate dev test clean fclean re

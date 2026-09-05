@@ -2,7 +2,7 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import prisma from '../src/prisma';
 import { PlaylistService } from '../src/services/playlistService';
-import { Provider } from '../generated/prisma';
+import { Provider } from '@prisma/client';
 
 // Helper pour formater les logs
 const logTest = (step: string, details?: any) => {
