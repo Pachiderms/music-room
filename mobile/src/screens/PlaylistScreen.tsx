@@ -132,7 +132,7 @@ export function PlaylistScreen({ route }: Props) {
       (data: { playlistId: string; trackId: string }) => {
         if (data.playlistId === playlistId) {
           setItems((prevItems) =>
-            prevItems.filter((item) => item.id !== data.trackId),
+            prevItems.filter((item) => item.track.id !== data.trackId),
           );
         }
       },
@@ -154,7 +154,6 @@ export function PlaylistScreen({ route }: Props) {
       socket.off("track_reordered");
       socket.off("add_vote_to_track");
       socket.off("remove_vote_from_track");
-      socket.off("track_added");
       socket.off("track_removed");
       socket.disconnect();
     };

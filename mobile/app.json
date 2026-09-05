@@ -2,6 +2,23 @@
   "expo": {
     "name": "Music Room",
     "slug": "music-room",
-    "version": "1.0.0"
+    "version": "1.0.0",
+
+    "android": {
+      "package": "com.musicroom.app"
+    },
+
+    "ios": {
+      "bundleIdentifier": "com.musicroom.app"
+    },
+
+    "plugins": [
+      [
+        "react-native-nitro-google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.1020383141577-v2tmgub60li4593k0o6pc72fuq8kfuo6"
+        }
+      ]
+    ]
   }
 }

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { Provider } from '../../generated/prisma';
+import { Provider } from '@prisma/client';
 
 export interface ExternalTrackDTO {
   title: string;

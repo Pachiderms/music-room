@@ -2,151 +2,249 @@
 
 ## Architecture & Stack Technique
 
-L'application **Music Room** est une solution full-stack de création et de gestion de playlists collaboratives en temps réel.
+**Music Room** est une application full-stack de création et de gestion de playlists collaboratives en temps réel.
 
-- **Backend** : Node.js (v22), Express, Socket.io (communication bidirectionnelle en temps réel).
-- **Base de données & ORM** : PostgreSQL exécuté sous Docker, géré via l'ORM **Prisma 7** et son adaptateur natif `@prisma/adapter-pg`.
-- **Frontend / Mobile** : React Native, TypeScript, Expo (Web & Android).
+- **Backend** : Node.js 22, TypeScript, Express, Socket.IO.
+- **Base de données** : PostgreSQL sous Docker.
+- **ORM** : Prisma 7 avec `@prisma/adapter-pg`.
+- **Mobile / Web** : React Native, TypeScript, Expo.
+- **Authentification** : JWT, bcrypt, vérification e-mail, reset password, Google Sign-In.
+- **Musique** : API Deezer.
+- **E-mails en développement** : Mailpit.
+
+Architecture backend :
+
+```text
+Routes
+  ↓
+Controllers
+  ↓
+Services
+  ↓
+Prisma
+  ↓
+PostgreSQL
+```
 
 ---
 
 ## Architecture de la Base de Données & ORM
 
-La couche d'accès aux données s'appuie sur une base de données relationnelle **PostgreSQL** gérée via l'ORM **Prisma 7**.
+La base PostgreSQL est gérée avec **Prisma 7**.
 
-#### Modèles de données implémentés
+### Modèles principaux
 
-- **`User`** : Gestion des comptes utilisateurs (inscriptions e-mail/mot de passe, authentification JWT).
-- **`MusicTrack`** : Stockage des métadonnées des morceaux issus de services externes (**Deezer**, **Spotify**) pour éviter la duplication des fichiers audio (`title`, `artist`, `provider`, `providerId`, `url`).
-- **`Playlist`** : Structure centrale gérant les playlists (publiques ou privées) et leur créateur.
-- **`PlaylistMember`** : Table d'association gérant les collaborateurs et les droits d'accès/rôles (`OWNER`, `COLLABORATOR`, `VOTER`) au sein d'une playlist.
-- **`PlaylistItem`** : Représentation d'une piste au sein d'une playlist, incluant son ordre de passage (`position`) et l'utilisateur qui l'a ajoutée.
-- **`MusicTrackVote`** : Système de suivi des votes en temps réel sur les pistes des playlists.
+- **`User`** : comptes utilisateurs, mot de passe, vérification e-mail et comptes sociaux.
+- **`MusicTrack`** : métadonnées des morceaux récupérés depuis Deezer.
+- **`Playlist`** : playlists publiques ou privées avec un propriétaire.
+- **`PlaylistMember`** : membres et rôles (`OWNER`, `COLLABORATOR`, `VOTER`).
+- **`PlaylistItem`** : morceaux présents dans une playlist avec leur position.
+- **`MusicTrackVote`** : votes des utilisateurs sur les morceaux.
+- **`EmailVerificationToken`** : tokens de vérification d'e-mail.
+- **`PasswordResetToken`** : tokens de reset password.
+- **`SocialAccount`** : liaison d'un compte Music Room avec Google.
 
-#### Contraintes & Sécurité appliquées
+### Contraintes principales
 
-- **Strict Typage via Enums** : Utilisation d'enums natifs (`PlaylistMemberRole`, `Provider`) pour éviter toute corruption de données.
-- **Prévention du multi-vote** : Contrainte d'unicité `@@unique([itemId, userId])` pour garantir qu'un utilisateur ne vote qu'une seule fois par morceau dans une playlist.
-- **Intégrité référentielle** : Suppressions en cascade (`onDelete: Cascade`) configurées sur les playlists pour nettoyer automatiquement les items et votes associés lors de la suppression.
-- **Driver Adapter Moderne** : Intégration de `@prisma/adapter-pg` avec `pg.Pool` pour des requêtes PostgreSQL ultra-performantes et stables.
+- E-mails uniques.
+- Morceaux uniques par `providerId` + `provider`.
+- Double vote sur une même piste bloqué.
+- Suppressions en cascade sur les relations nécessaires.
+- Mots de passe hashés avec `bcrypt`.
+- Tokens de vérification/reset stockés sous forme de hash SHA-256.
 
 ---
 
 ## Fonctionnalités Clés & Temps Réel
 
-- **Recherche de Morceaux (API Deezer)** : Recherche dynamique de pistes via l'API Deezer intégrée au backend avec affichage dans une fenêtre modale sur l'application frontend.
-- **Collaboration Temps Réel (Socket.io)** :
-- Rejointure automatique de rooms isolées par playlist (`playlist:<id>`).
-- Ajout et suppression de morceaux synchronisés instantanément sur tous les clients connectés.
-- Système de vote dynamique avec réordonnancement automatique de la playlist lors du changement du nombre de votes (`track_reordered`).
+### Authentification
 
-- **Support Multi-plateforme (Android & Web)** :
-- Détection automatique de l'environnement via `Platform.OS` (`http://localhost:3000` sur Web / `[http://10.0.2.2:3000](http://10.0.2.2:3000)` ou IP LAN sur Android).
-- Gestion permissive et dynamique des CORS (`cors({ origin: true, credentials: true })`) pour assurer le bon fonctionnement inter-domaines.
+- Inscription e-mail / mot de passe.
+- Connexion avec JWT.
+- Session persistante côté application.
+- Vérification e-mail obligatoire.
+- Mot de passe oublié et réinitialisation.
+- Google Sign-In configuré pour Android/iOS.
+
+En développement, les e-mails sont récupérés dans Mailpit :
+
+```text
+http://localhost:8025
+```
+
+### Recherche de morceaux
+
+La recherche passe par le backend puis l'API Deezer :
+
+```text
+Mobile
+  ↓
+Backend
+  ↓
+Deezer API
+```
+
+Les morceaux sont enregistrés en base lorsqu'ils sont ajoutés à une playlist.
+
+### Collaboration temps réel
+
+Socket.IO synchronise les changements entre les clients connectés à une playlist.
+
+Événements principaux :
+
+```text
+track_added
+track_removed
+add_vote_to_track
+remove_vote_from_track
+track_reordered
+```
+
+Les clients rejoignent une room :
+
+```text
+playlist:<playlistId>
+```
+
+Le backend reste la source de vérité : les modifications passent par l'API REST puis sont diffusées avec Socket.IO.
+
+### Multi-plateforme
+
+URL backend par défaut :
+
+```text
+Web              → http://localhost:3000
+Android Emulator → http://10.0.2.2:3000
+iOS Simulator    → http://localhost:3000
+```
+
+L'adresse peut être remplacée avec :
+
+```env
+EXPO_PUBLIC_API_URL=http://localhost:3000
+```
 
 ---
 
-### Suite de Tests & Validation
+## Suite de Tests & Validation
 
-Une suite complète de tests automatisés a été implémentée avec le test runner natif de Node.js (`node:test`) pour valider la robustesse de la base :
+Les tests backend utilisent le test runner natif de Node.js : `node:test`.
 
-- **Tests d'intégration CRUD** : Validation de la création et du comptage sur chaque modèle.
-- **Tests des cas aux limites (_Edge Cases_)** :
-- Échec attendu lors des tentatives de doublons d'e-mails (Erreur Prisma `P2002`).
-- Blocage effectif du double vote par utilisateur sur une même piste.
-- Vérification de la suppression en cascade de l'arborescence lors de la suppression d'une playlist.
+Ils couvrent notamment :
 
-- **Traçabilité & Nettoyage** :
-- Remise à zéro automatique de la base de données avant et après chaque suite de tests via des hooks (`before`, `beforeEach`, `after`).
-- Traitement dynamique des erreurs avec logs explicites dans la console en cas de régression.
+- création des modèles principaux ;
+- unicité des e-mails ;
+- prévention des doublons de morceaux ;
+- votes et réordonnancement ;
+- suppression en cascade ;
+- votes simultanés ;
+- tentatives de double vote concurrent.
+
+> Les tests nettoient actuellement la base configurée dans `backend/.env`. Une base dédiée aux tests sera ajoutée plus tard.
 
 ---
 
-### Prise en main & Commandes
+## Prise en main & Commandes
 
-#### 1. Démarrage rapide du backend
+### 1. Variables d'environnement
 
-Un `Makefile` est mis à disposition à la racine pour automatiser l'installation, le lancement des conteneurs et les migrations.
+Créer les fichiers locaux :
 
 ```bash
-# Installe les dépendances, génère le client Prisma et lance PostgreSQL
-make
+cp .env.example .env
+cp backend/.env.example backend/.env
+cp mobile/.env.example mobile/.env
+```
 
-# Exécute les migrations Prisma sur la base de données
-make migrate
+Les vrais `.env` ne doivent pas être commit.
 
-# Lance PostgreSQL et le backend en mode développement
+---
+
+### 2. Installation
+
+```bash
+make install
+```
+
+Installe les dépendances backend/mobile et génère Prisma.
+
+---
+
+### 3. Développement
+
+Terminal 1 :
+
+```bash
 make dev
-
 ```
 
-Le backend Express & Socket.io est accessible sur :
+Démarre PostgreSQL + Mailpit puis le backend avec hot reload.
 
-```text
-http://localhost:3000 (ou http://0.0.0.0:3000)
-
-```
-
-#### 2. Application mobile & Web (`Expo`)
-
-Lors du premier lancement :
+Terminal 2 :
 
 ```bash
 cd mobile
-npm install
-
+npm run web
 ```
 
-##### Démarrage sous WSL2 / Windows (Recommandé)
+Accès principaux :
 
-En environnement WSL2, exécutez la redirection de ports ADB vers Windows dans un terminal puis démarrez Expo :
+```text
+Backend : http://localhost:3000
+Web     : http://localhost:8081
+Mailpit : http://localhost:8025
+```
+
+---
+
+### 4. Commandes utiles
+
+| Commande | Action |
+| --- | --- |
+| `make install` | Installe les dépendances et génère Prisma. |
+| `make dev` | Lance PostgreSQL, Mailpit et le backend en développement. |
+| `make all` | Lance la stack complète avec le backend Docker et le Web. |
+| `make migrate` | Applique une migration Prisma de développement. |
+| `make test` | Lance les tests backend. |
+| `make clean` | Arrête les conteneurs Docker. |
+| `make fclean` | Supprime conteneurs, volumes et fichiers générés. |
+| `make re` | Repart complètement de zéro. |
+
+---
+
+### 5. Tests
 
 ```bash
-cd mobile
-npm start # execute npx expo start --port 8081 --host localhost
+make test
 ```
 
-- Appuyez sur **`w`** pour ouvrir l'application dans votre navigateur Web (`http://localhost:8081`).
-- Appuyez sur **`a`** pour lancer l'application dans l'émulateur Android.
-
-##### Démarrage sur appareil mobile physique (Wi-Fi LAN)
-
-''Pour tester directement sur un smartphone via l'application **Expo Go**
-
-```text
-NOT IMPLEMENTED
-```
-
-#### 3. Execution simultanée
-
-Pour le moment, le backend et l'application mobile doivent être lancés dans **deux terminaux séparés** :
-
-```text
-Terminal 1 : make dev
-Terminal 2 : cd mobile && npm start
-
-```
-
-#### Commandes utiles (`Makefile`)
-
-| Commande                   | Action                                                                                 |
-| -------------------------- | -------------------------------------------------------------------------------------- |
-| `make all`                 | Installe les packages Node.js, génère le client Prisma et démarre le conteneur Docker. |
-| `make up`                  | Démarre la base de données PostgreSQL en arrière-plan.                                 |
-| `make migrate`             | S'assure que la DB tourne, applique les migrations et régénère les types Prisma.       |
-| `make dev`                 | Démarre PostgreSQL puis lance le backend en mode développement.                        |
-| `make logs`                | Affiche les logs du conteneur Docker en temps réel.                                    |
-| `make down` / `make clean` | Arrête et supprime les conteneurs Docker.                                              |
-| `make re`                  | Nettoie les conteneurs et relance toute la procédure d'initialisation.                 |
-
-### Exécution des tests
-
-Pour lancer la suite de tests automatisée (vérification du schéma, des contraintes d'unicité et des suppressions en cascade) :
+ou :
 
 ```bash
 cd backend
 npm test
-
 ```
 
-> **Note :** La base de données PostgreSQL doit être lancée (`make up`) avant d'exécuter les tests.
+---
+
+## État actuel
+
+Déjà fonctionnel :
+
+- auth e-mail / mot de passe ;
+- vérification e-mail ;
+- reset password ;
+- Google configuré côté mobile natif ;
+- recherche Deezer ;
+- playlists ;
+- ajout / suppression de morceaux ;
+- votes ;
+- réordonnancement ;
+- temps réel Socket.IO ;
+- tests de concurrence.
+
+Prochaine étape principale :
+
+- permissions des playlists privées ;
+- rôles `OWNER`, `COLLABORATOR`, `VOTER` ;
+- autorisation Socket.IO.
