@@ -168,6 +168,13 @@ export class PlaylistController {
         "Détail de l'erreur lors de l'ajout du morceau à la playlist :",
         error,
       );
+
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Vous ne pouvez pas modifier cette playlist.',
+        });
+      }
+
       return res
         .status(500)
         .json({ error: "Erreur lors de l'ajout du morceau à la playlist" });
@@ -201,7 +208,13 @@ export class PlaylistController {
         });
 
       return res.status(200).json({ message: 'Morceau supprimé' });
-    } catch (error) {
+    } catch (error: any) {
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Vous ne pouvez pas modifier cette playlist.',
+        });
+      }
+  
       return res
         .status(500)
         .json({ error: 'Erreur lors de la suppression du morceau' });
@@ -255,6 +268,19 @@ export class PlaylistController {
         "Détail de l'erreur lors de l'ajout du vote au morceau :",
         error,
       );
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          success: false,
+          error: 'Vous ne pouvez pas voter dans cette playlist.',
+        });
+      }
+
+      if (error.message === 'Playlist item not found') {
+        return res.status(404).json({
+          success: false,
+          error: 'Morceau introuvable dans cette playlist.',
+        });
+      }
       if (error.code === 'P2002' || error.code === 'P2034') {
         return res.status(409).json({
           success: false,
@@ -305,7 +331,21 @@ export class PlaylistController {
       }
 
       return res.status(200).json({ success: true, items: result?.items });
-    } catch (error) {
+    } catch (error: any) {
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          success: false,
+          error: 'Vous ne pouvez pas voter dans cette playlist.',
+        });
+      }
+
+      if (error.message === 'Playlist item not found') {
+        return res.status(404).json({
+          success: false,
+          error: 'Morceau introuvable dans cette playlist.',
+        });
+      }
+
       return res.status(500).json({
         success: false,
         error: 'Erreur lors de la suppression du vote',
@@ -316,12 +356,39 @@ export class PlaylistController {
   static async getPlaylistWithtracks(req: Request, res: Response) {
     try {
       const { playlistId } = req.params;
-      const playlist = await PlaylistService.getPlaylistWithtracks(
-        String(playlistId),
-      );
+
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+        });
+      }
+
+      const playlist =
+        await PlaylistService.getPlaylistWithtracks(
+          String(playlistId),
+          String(userId),
+        );
+
       return res.status(200).json(playlist);
-    } catch (error) {
-      return res.status(500).json({ error: 'Erreur lors de la récupération' });
+    } catch (error: any) {
+      if (error.message === 'Playlist not found') {
+        return res.status(404).json({
+          error: 'Playlist introuvable.',
+        });
+      }
+
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Accès interdit.',
+        });
+      }
+
+      return res.status(500).json({
+        error: 'Erreur lors de la récupération',
+      });
     }
   }
 }
