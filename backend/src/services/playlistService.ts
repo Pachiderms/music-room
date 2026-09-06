@@ -83,20 +83,82 @@ export class PlaylistService {
     });
   }
 
-  static async addMemberToPlaylist(playlistId: string, userId: string) {
-    return prisma.playlistMember.create({
-      data: {
+  static async addMemberToPlaylist(
+    playlistId: string,
+    email: string,
+    role: PlaylistMemberRole,
+    ownerId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== ownerId) {
+      throw new Error('Unauthorized');
+    }
+
+    if (
+      role !== PlaylistMemberRole.COLLABORATOR &&
+      role !== PlaylistMemberRole.VOTER
+    ) {
+      throw new Error('Invalid role');
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    if (user.id === ownerId) {
+      throw new Error('Owner cannot be added as member');
+    }
+
+    return prisma.playlistMember.upsert({
+      where: {
+        playlistId_userId: {
+          playlistId,
+          userId: user.id,
+        },
+      },
+      update: {
+        role,
+      },
+      create: {
         playlistId,
-        userId,
+        userId: user.id,
+        role,
       },
     });
   }
 
-  static async removeMemberFromPlaylist(playlistId: string, userId: string) {
+  static async removeMemberFromPlaylist(
+    playlistId: string,
+    memberId: string,
+    ownerId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== ownerId) {
+      throw new Error('Unauthorized');
+    }
+
     return prisma.playlistMember.deleteMany({
       where: {
         playlistId,
-        userId,
+        userId: memberId,
       },
     });
   }
@@ -404,5 +466,54 @@ export class PlaylistService {
         },
       },
     });
+  }
+
+  static async getPlaylistMembers(
+    playlistId: string,
+    ownerId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+      select: {
+        ownerId: true,
+        owner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== ownerId) {
+      throw new Error('Unauthorized');
+    }
+
+    const members = await prisma.playlistMember.findMany({
+      where: { playlistId },
+      orderBy: { joinedAt: 'asc' },
+      select: {
+        id: true,
+        role: true,
+        joinedAt: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    return {
+      owner: playlist.owner,
+      members,
+    };
   }
 }
