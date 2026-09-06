@@ -34,6 +34,7 @@ async function main() {
       email: 'alex@example.com',
       passwordHash: passwordHash,
       name: 'Alex',
+      emailVerified: true,
     },
   });
 
@@ -42,6 +43,7 @@ async function main() {
       email: 'marie@example.com',
       passwordHash: passwordHash,
       name: 'Marie',
+      emailVerified: true,
     },
   });
 

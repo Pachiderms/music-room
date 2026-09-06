@@ -22,6 +22,7 @@ migrate:
 dev:
 	$(COMPOSE) up -d postgres mailpit
 	cd backend && npx prisma migrate dev
+	cd backend && npx prisma db seed
 	cd backend && npm run dev
 
 # Tests backend
@@ -31,8 +32,11 @@ test:
 	cd backend && npm test
 
 # Arrête Docker sans supprimer la DB
-clean:
+down:
 	$(COMPOSE) down
+
+clean:
+	$(COMPOSE) down -v
 
 # Nettoyage complet
 fclean:
@@ -45,4 +49,4 @@ fclean:
 # Repart complètement de zéro
 re: fclean install all
 
-.PHONY: all install migrate dev test clean fclean re
+.PHONY: all install migrate dev test down clean fclean re
