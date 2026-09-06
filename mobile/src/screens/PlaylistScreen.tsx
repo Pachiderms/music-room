@@ -42,10 +42,24 @@ export function PlaylistScreen({ route }: Props) {
   const [trackArtist, setTrackArtist] = useState("");
 
   useEffect(() => {
-    if (!socket.connected) {
-      socket.connect();
+    const connectSocket = async () => {
+    const token = await AsyncStorage.getItem("authToken");
+
+    if (!token) {
+      console.error("Token manquant pour Socket.IO");
+      return;
     }
+
+    socket.auth = {
+      token,
+    };
+
+    socket.connect();
+
     socket.emit("join_playlist", playlistId);
+  };
+
+  connectSocket();
 
     // Charger les pistes de la playlist
     const fetchPlaylistDetails = async () => {
@@ -148,13 +162,34 @@ export function PlaylistScreen({ route }: Props) {
       },
     );
 
+    socket.on("connect_error", (error) => {
+      console.error(
+        "Erreur connexion Socket.IO:",
+        error.message,
+      );
+    });
+
+    socket.on(
+      "playlist_error",
+      (data: { error: string }) => {
+        console.error(
+          "Erreur playlist Socket.IO:",
+          data.error,
+        );
+      },
+    );
+
     return () => {
       socket.emit("leave_playlist", playlistId);
+
       socket.off("track_added");
       socket.off("track_reordered");
       socket.off("add_vote_to_track");
       socket.off("remove_vote_from_track");
       socket.off("track_removed");
+      socket.off("connect_error");
+      socket.off("playlist_error");
+
       socket.disconnect();
     };
   }, [playlistId]);
