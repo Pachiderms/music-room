@@ -86,9 +86,31 @@ Deezer API
 
 Les morceaux sont enregistrés en base lorsqu'ils sont ajoutés à une playlist.
 
+### Permissions des playlists
+
+Les playlists peuvent être publiques ou privées.
+
+Trois niveaux de permissions sont utilisés :
+
+```text
+OWNER
+COLLABORATOR
+VOTER
+```
+
+- `OWNER` : contrôle complet de la playlist et gestion des membres.
+- `COLLABORATOR` : peut consulter, modifier les morceaux et voter.
+- `VOTER` : peut consulter et voter, mais ne peut pas modifier la playlist.
+
+Les playlists privées sont accessibles uniquement au propriétaire et aux membres autorisés.
+
+Les permissions sont vérifiées côté backend pour les requêtes REST et les connexions Socket.IO.
+
 ### Collaboration temps réel
 
 Socket.IO synchronise les changements entre les clients connectés à une playlist.
+
+Les connexions Socket.IO sont authentifiées avec le JWT de l'utilisateur avant l'accès aux rooms.
 
 Événements principaux :
 
@@ -100,7 +122,7 @@ remove_vote_from_track
 track_reordered
 ```
 
-Les clients rejoignent une room :
+Les clients autorisés rejoignent une room :
 
 ```text
 playlist:<playlistId>
@@ -138,7 +160,13 @@ Ils couvrent notamment :
 - votes et réordonnancement ;
 - suppression en cascade ;
 - votes simultanés ;
-- tentatives de double vote concurrent.
+- tentatives de double vote concurrent ;
+- permissions des playlists privées ;
+- rôles `OWNER`, `COLLABORATOR` et `VOTER` ;
+- autorisation d'ajout de morceaux selon le rôle ;
+- autorisation de vote selon le rôle.
+
+Les permissions ont également été testées manuellement avec plusieurs comptes afin de vérifier les accès REST et Socket.IO.
 
 > Les tests nettoient actuellement la base configurée dans `backend/.env`. Une base dédiée aux tests sera ajoutée plus tard.
 
