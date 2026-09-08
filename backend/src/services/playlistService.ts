@@ -1,6 +1,74 @@
 import prisma from '../prisma';
+import { PlaylistMemberRole } from '@prisma/client';
 
 export class PlaylistService {
+  static async getPlaylistAccess(
+    playlistId: string,
+    userId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId === userId) {
+      return {
+        playlist,
+        role: PlaylistMemberRole.OWNER,
+      };
+    }
+
+    const member = await prisma.playlistMember.findUnique({
+      where: {
+        playlistId_userId: {
+          playlistId,
+          userId,
+        },
+      },
+    });
+
+    return {
+      playlist,
+      role: member?.role ?? null,
+    };
+  }
+
+  static canViewPlaylist(
+    isPublic: boolean,
+    role: PlaylistMemberRole | null,
+  ) {
+    return isPublic || role !== null;
+  }
+
+  static canEditPlaylist(
+    isPublic: boolean,
+    role: PlaylistMemberRole | null,
+  ) {
+    if (role === PlaylistMemberRole.OWNER) {
+      return true;
+    }
+
+    if (role === PlaylistMemberRole.COLLABORATOR) {
+      return true;
+    }
+
+    if (role === PlaylistMemberRole.VOTER) {
+      return false;
+    }
+
+    return isPublic;
+  }
+
+  static canVote(
+    isPublic: boolean,
+    role: PlaylistMemberRole | null,
+  ) {
+    return isPublic || role !== null;
+  }
+
   static async createPlaylist(
     title: string,
     isPublic: boolean,
@@ -15,20 +83,82 @@ export class PlaylistService {
     });
   }
 
-  static async addMemberToPlaylist(playlistId: string, userId: string) {
-    return prisma.playlistMember.create({
-      data: {
+  static async addMemberToPlaylist(
+    playlistId: string,
+    email: string,
+    role: PlaylistMemberRole,
+    ownerId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== ownerId) {
+      throw new Error('Unauthorized');
+    }
+
+    if (
+      role !== PlaylistMemberRole.COLLABORATOR &&
+      role !== PlaylistMemberRole.VOTER
+    ) {
+      throw new Error('Invalid role');
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    if (user.id === ownerId) {
+      throw new Error('Owner cannot be added as member');
+    }
+
+    return prisma.playlistMember.upsert({
+      where: {
+        playlistId_userId: {
+          playlistId,
+          userId: user.id,
+        },
+      },
+      update: {
+        role,
+      },
+      create: {
         playlistId,
-        userId,
+        userId: user.id,
+        role,
       },
     });
   }
 
-  static async removeMemberFromPlaylist(playlistId: string, userId: string) {
+  static async removeMemberFromPlaylist(
+    playlistId: string,
+    memberId: string,
+    ownerId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== ownerId) {
+      throw new Error('Unauthorized');
+    }
+
     return prisma.playlistMember.deleteMany({
       where: {
         playlistId,
-        userId,
+        userId: memberId,
       },
     });
   }
@@ -38,6 +168,18 @@ export class PlaylistService {
     trackId: string,
     addedById: string,
   ) {
+    const access = await this.getPlaylistAccess(
+      playlistId,
+      addedById,
+    );
+
+    if (!this.canEditPlaylist(
+      access.playlist.isPublic,
+      access.role,
+    )) {
+      throw new Error('Unauthorized');
+    }
+
     const lastItem = await prisma.playlistItem.findFirst({
       where: { playlistId },
       orderBy: { position: 'desc' },
@@ -52,7 +194,9 @@ export class PlaylistService {
         addedById,
         position,
       },
-      include: { track: true },
+      include: {
+        track: true,
+      },
     });
   }
 
@@ -103,20 +247,23 @@ export class PlaylistService {
     trackId: string,
     userId: string,
   ) {
-    const playlist = await prisma.playlist.findUnique({
-      where: { id: playlistId },
-    });
+    const access = await this.getPlaylistAccess(
+      playlistId,
+      userId,
+    );
 
-    if (!playlist) {
-      throw new Error('Playlist not found');
-    }
-
-    if (playlist.ownerId !== userId) {
+    if (!this.canEditPlaylist(
+      access.playlist.isPublic,
+      access.role,
+    )) {
       throw new Error('Unauthorized');
     }
 
     return prisma.playlistItem.deleteMany({
-      where: { playlistId, trackId },
+      where: {
+        playlistId,
+        trackId,
+      },
     });
   }
 
@@ -125,7 +272,30 @@ export class PlaylistService {
     itemId: string,
     userId: string,
   ) {
+    const access = await this.getPlaylistAccess(
+      playlistId,
+      userId,
+    );
+
+    if (!this.canVote(
+      access.playlist.isPublic,
+      access.role,
+    )) {
+      throw new Error('Unauthorized');
+    }
+
     return prisma.$transaction(async (tx) => {
+      const item = await tx.playlistItem.findFirst({
+        where: {
+          id: itemId,
+          playlistId,
+        },
+      });
+
+      if (!item) {
+        throw new Error('Playlist item not found');
+      }
+
       const existingVoteOnTrack = await tx.musicTrackVote.findUnique({
         where: { itemId_userId: { itemId, userId } },
       });
@@ -194,7 +364,30 @@ export class PlaylistService {
     itemId: string,
     userId: string,
   ) {
+    const access = await this.getPlaylistAccess(
+      playlistId,
+      userId,
+    );
+
+    if (!this.canVote(
+      access.playlist.isPublic,
+      access.role,
+    )) {
+      throw new Error('Unauthorized');
+    }
+
     return prisma.$transaction(async (tx) => {
+      const item = await tx.playlistItem.findFirst({
+        where: {
+          id: itemId,
+          playlistId,
+        },
+      });
+
+      if (!item) {
+        throw new Error('Playlist item not found');
+      }
+
       const existingVote = await tx.musicTrackVote.findUnique({
         where: { itemId_userId: { itemId, userId } },
       });
@@ -245,15 +438,82 @@ export class PlaylistService {
     });
   }
 
-  static async getPlaylistWithtracks(playlistId: string) {
+  static async getPlaylistWithtracks(
+    playlistId: string,
+    userId: string,
+  ) {
+    const access = await this.getPlaylistAccess(
+      playlistId,
+      userId,
+    );
+
+    if (!this.canViewPlaylist(
+      access.playlist.isPublic,
+      access.role,
+    )) {
+      throw new Error('Unauthorized');
+    }
+
     return prisma.playlist.findUnique({
       where: { id: playlistId },
       include: {
         items: {
           orderBy: { position: 'asc' },
-          include: { track: true, votes: true },
+          include: {
+            track: true,
+            votes: true,
+          },
         },
       },
     });
+  }
+
+  static async getPlaylistMembers(
+    playlistId: string,
+    ownerId: string,
+  ) {
+    const playlist = await prisma.playlist.findUnique({
+      where: { id: playlistId },
+      select: {
+        ownerId: true,
+        owner: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    if (playlist.ownerId !== ownerId) {
+      throw new Error('Unauthorized');
+    }
+
+    const members = await prisma.playlistMember.findMany({
+      where: { playlistId },
+      orderBy: { joinedAt: 'asc' },
+      select: {
+        id: true,
+        role: true,
+        joinedAt: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    return {
+      owner: playlist.owner,
+      members,
+    };
   }
 }

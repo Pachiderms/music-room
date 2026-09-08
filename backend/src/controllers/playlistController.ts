@@ -76,61 +76,109 @@ export class PlaylistController {
     }
   }
 
-  static async joinPlaylist(req: Request, res: Response) {
+  static async addMember(req: Request, res: Response) {
     try {
       const { playlistId } = req.params;
+      const { email, role } = req.body;
+
       const user = (req as any).user;
       const userId = user?.userId;
 
       if (!userId) {
         return res.status(401).json({
           error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
         });
       }
 
-      await PlaylistService.addMemberToPlaylist(
+      if (!email || !role) {
+        return res.status(400).json({
+          error: 'Email et rôle requis.',
+        });
+      }
+
+      const member = await PlaylistService.addMemberToPlaylist(
         String(playlistId),
+        String(email),
+        role,
         String(userId),
       );
-      getIO()
-        .to(`playlist:${playlistId}`)
-        .emit('join_playlist', {
-          playlistId: String(playlistId),
-          userId: String(userId),
+
+      return res.status(200).json(member);
+    } catch (error: any) {
+      if (error.message === 'Playlist not found') {
+        return res.status(404).json({
+          error: 'Playlist introuvable.',
         });
-      return res.status(200).json({ message: 'Rejoint la playlist' });
-    } catch (error) {
-      return res.status(500).json({ error: 'Erreur lors de la jointure' });
+      }
+
+      if (error.message === 'User not found') {
+        return res.status(404).json({
+          error: 'Utilisateur introuvable.',
+        });
+      }
+
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Seul le propriétaire peut gérer les membres.',
+        });
+      }
+
+      if (error.message === 'Invalid role') {
+        return res.status(400).json({
+          error: 'Rôle invalide.',
+        });
+      }
+
+      if (error.message === 'Owner cannot be added as member') {
+        return res.status(400).json({
+          error: 'Le propriétaire est déjà membre de sa playlist.',
+        });
+      }
+
+      return res.status(500).json({
+        error: "Erreur lors de l'ajout du membre.",
+      });
     }
   }
 
-  static async leavePlaylist(req: Request, res: Response) {
+  static async removeMember(req: Request, res: Response) {
     try {
-      const { playlistId } = req.params;
+      const { playlistId, userId: memberUserId } = req.params;
+
       const user = (req as any).user;
       const userId = user?.userId;
 
       if (!userId) {
         return res.status(401).json({
           error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
         });
       }
 
       await PlaylistService.removeMemberFromPlaylist(
         String(playlistId),
+        String(memberUserId),
         String(userId),
       );
-      getIO()
-        .to(`playlist:${playlistId}`)
-        .emit('leave_playlist', {
-          playlistId: String(playlistId),
-          userId: String(userId),
+
+      return res.status(200).json({
+        message: 'Membre supprimé.',
+      });
+    } catch (error: any) {
+      if (error.message === 'Playlist not found') {
+        return res.status(404).json({
+          error: 'Playlist introuvable.',
         });
-      return res.status(200).json({ message: 'Quitte la playlist' });
-    } catch (error) {
-      return res.status(500).json({ error: 'Erreur lors de la sortie' });
+      }
+
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Seul le propriétaire peut gérer les membres.',
+        });
+      }
+
+      return res.status(500).json({
+        error: 'Erreur lors de la suppression du membre.',
+      });
     }
   }
 
@@ -168,6 +216,13 @@ export class PlaylistController {
         "Détail de l'erreur lors de l'ajout du morceau à la playlist :",
         error,
       );
+
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Vous ne pouvez pas modifier cette playlist.',
+        });
+      }
+
       return res
         .status(500)
         .json({ error: "Erreur lors de l'ajout du morceau à la playlist" });
@@ -201,7 +256,13 @@ export class PlaylistController {
         });
 
       return res.status(200).json({ message: 'Morceau supprimé' });
-    } catch (error) {
+    } catch (error: any) {
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Vous ne pouvez pas modifier cette playlist.',
+        });
+      }
+  
       return res
         .status(500)
         .json({ error: 'Erreur lors de la suppression du morceau' });
@@ -255,6 +316,19 @@ export class PlaylistController {
         "Détail de l'erreur lors de l'ajout du vote au morceau :",
         error,
       );
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          success: false,
+          error: 'Vous ne pouvez pas voter dans cette playlist.',
+        });
+      }
+
+      if (error.message === 'Playlist item not found') {
+        return res.status(404).json({
+          success: false,
+          error: 'Morceau introuvable dans cette playlist.',
+        });
+      }
       if (error.code === 'P2002' || error.code === 'P2034') {
         return res.status(409).json({
           success: false,
@@ -305,7 +379,21 @@ export class PlaylistController {
       }
 
       return res.status(200).json({ success: true, items: result?.items });
-    } catch (error) {
+    } catch (error: any) {
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          success: false,
+          error: 'Vous ne pouvez pas voter dans cette playlist.',
+        });
+      }
+
+      if (error.message === 'Playlist item not found') {
+        return res.status(404).json({
+          success: false,
+          error: 'Morceau introuvable dans cette playlist.',
+        });
+      }
+
       return res.status(500).json({
         success: false,
         error: 'Erreur lors de la suppression du vote',
@@ -316,12 +404,77 @@ export class PlaylistController {
   static async getPlaylistWithtracks(req: Request, res: Response) {
     try {
       const { playlistId } = req.params;
-      const playlist = await PlaylistService.getPlaylistWithtracks(
-        String(playlistId),
-      );
+
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+        });
+      }
+
+      const playlist =
+        await PlaylistService.getPlaylistWithtracks(
+          String(playlistId),
+          String(userId),
+        );
+
       return res.status(200).json(playlist);
-    } catch (error) {
-      return res.status(500).json({ error: 'Erreur lors de la récupération' });
+    } catch (error: any) {
+      if (error.message === 'Playlist not found') {
+        return res.status(404).json({
+          error: 'Playlist introuvable.',
+        });
+      }
+
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Accès interdit.',
+        });
+      }
+
+      return res.status(500).json({
+        error: 'Erreur lors de la récupération',
+      });
+    }
+  }
+
+  static async getMembers(req: Request, res: Response) {
+    try {
+      const { playlistId } = req.params;
+
+      const user = (req as any).user;
+      const userId = user?.userId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Utilisateur non identifié dans le token',
+        });
+      }
+
+      const members = await PlaylistService.getPlaylistMembers(
+        String(playlistId),
+        String(userId),
+      );
+
+      return res.status(200).json(members);
+    } catch (error: any) {
+      if (error.message === 'Playlist not found') {
+        return res.status(404).json({
+          error: 'Playlist introuvable.',
+        });
+      }
+
+      if (error.message === 'Unauthorized') {
+        return res.status(403).json({
+          error: 'Seul le propriétaire peut voir les membres.',
+        });
+      }
+
+      return res.status(500).json({
+        error: 'Erreur lors de la récupération des membres.',
+      });
     }
   }
 }

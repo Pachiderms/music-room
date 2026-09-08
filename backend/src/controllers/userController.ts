@@ -114,11 +114,12 @@ export class UserController {
       }
 
       // Récupérer la playlist pour vérifier le propriétaire
-      const response = await PlaylistService.getPlaylistWithtracks(
+      const access = await PlaylistService.getPlaylistAccess(
         String(playlistId),
+        String(userId),
       );
 
-      const existingPlaylist = response;
+      const existingPlaylist = access.playlist;
 
       if (!existingPlaylist) {
         return res.status(404).json({ error: 'Playlist introuvable.' });

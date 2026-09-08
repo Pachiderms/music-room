@@ -12,12 +12,24 @@ router.post(
   '/:playlistId/items/:itemId/vote',
   PlaylistController.addVoteToTrack,
 );
+router.post(
+  '/:playlistId/members',
+  PlaylistController.addMember,
+);
 
 router.get('/:playlistId', PlaylistController.getPlaylistWithtracks);
+router.get(
+  '/:playlistId/members',
+  PlaylistController.getMembers,
+);
 
 router.delete(
   '/:playlistId/items/:itemId/vote',
   PlaylistController.removeVoteFromTrack,
+);
+router.delete(
+  '/:playlistId/members/:userId',
+  PlaylistController.removeMember,
 );
 
 router.delete('/:playlistId/tracks/:trackId', PlaylistController.removeTrack);
