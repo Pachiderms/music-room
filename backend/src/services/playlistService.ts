@@ -454,7 +454,7 @@ export class PlaylistService {
       throw new Error('Unauthorized');
     }
 
-    return prisma.playlist.findUnique({
+    const playlist = await prisma.playlist.findUnique({
       where: { id: playlistId },
       include: {
         items: {
@@ -466,6 +466,15 @@ export class PlaylistService {
         },
       },
     });
+
+    if (!playlist) {
+      throw new Error('Playlist not found');
+    }
+
+    return {
+      ...playlist,
+      role: access.role,
+    };
   }
 
   static async getPlaylistMembers(
