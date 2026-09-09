@@ -29,6 +29,31 @@ export interface PlaylistItem {
   votes?: any[];
 }
 
+type PlaylistRole =
+  | "OWNER"
+  | "COLLABORATOR"
+  | "VOTER"
+  | null;
+
+interface PlaylistMember {
+  id: string;
+  role: "COLLABORATOR" | "VOTER";
+  user: {
+    id: string;
+    name: string;
+    email: string;
+  };
+}
+
+interface PlaylistMembersResponse {
+  owner: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  members: PlaylistMember[];
+}
+
 const socket = io(API_URL, {
   autoConnect: false,
 });
@@ -36,10 +61,22 @@ const socket = io(API_URL, {
 export function PlaylistScreen({ route }: Props) {
   const { playlistId } = route.params;
   const [items, setItems] = useState<PlaylistItem[]>([]);
+  const [role, setRole] = useState<PlaylistRole>(null);
+  const [isPublic, setIsPublic] = useState(false);
 
   // États pour le formulaire d'ajout
   const [trackTitle, setTrackTitle] = useState("");
   const [trackArtist, setTrackArtist] = useState("");
+
+  const [members, setMembers] =
+    useState<PlaylistMembersResponse | null>(null);
+
+  const [isMembersModalVisible, setIsMembersModalVisible] =
+    useState(false);
+
+    const [memberEmail, setMemberEmail] = useState("");
+    const [newMemberRole, setNewMemberRole] =
+      useState<"VOTER" | "COLLABORATOR">("VOTER");
 
   useEffect(() => {
     const connectSocket = async () => {
@@ -77,7 +114,10 @@ export function PlaylistScreen({ route }: Props) {
 
         if (response.ok) {
           const data = await response.json();
+
           setItems(data.items || []);
+          setRole(data.role || null);
+          setIsPublic(data.isPublic);
         }
       } catch (error) {
         console.error("Erreur chargement playlist:", error);
@@ -287,27 +327,149 @@ export function PlaylistScreen({ route }: Props) {
     }
   };
 
+  const canEdit =
+    role === "OWNER" ||
+    role === "COLLABORATOR" ||
+    (isPublic && role === null);
+
+    const handleOpenMembers = async () => {
+      try {
+        const token = await AsyncStorage.getItem("authToken");
+
+        const response = await fetch(
+          `${API_BASE_URL}/playlists/${playlistId}/members`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          console.error("Erreur membres:", data);
+          return;
+        }
+
+        setMembers(data);
+        setIsMembersModalVisible(true);
+      } catch (error) {
+        console.error(
+          "Erreur lors du chargement des membres:",
+          error,
+        );
+      }
+    };
+
+    const handleAddMember = async () => {
+      if (!memberEmail.trim()) {
+        return;
+      }
+
+      try {
+        const token = await AsyncStorage.getItem("authToken");
+
+        const response = await fetch(
+          `${API_BASE_URL}/playlists/${playlistId}/members`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              email: memberEmail.trim(),
+              role: newMemberRole,
+            }),
+          },
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          console.error("Erreur ajout membre:", data);
+          return;
+        }
+
+        setMemberEmail("");
+
+        await handleOpenMembers();
+      } catch (error) {
+        console.error(
+          "Erreur lors de l'ajout du membre:",
+          error,
+        );
+      }
+    };
+
+    const handleRemoveMember = async (memberUserId: string) => {
+      try {
+        const token = await AsyncStorage.getItem("authToken");
+
+        const response = await fetch(
+          `${API_BASE_URL}/playlists/${playlistId}/members/${memberUserId}`,
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          console.error("Erreur suppression membre:", data);
+          return;
+        }
+
+        await handleOpenMembers();
+      } catch (error) {
+        console.error(
+          "Erreur lors de la suppression du membre:",
+          error,
+        );
+      }
+    };
+
   return (
     <View style={styles.container}>
       <Text style={styles.header}>Playlist collaborative</Text>
+      {role === "OWNER" && (
+        <Button
+          title="Gérer les membres"
+          onPress={handleOpenMembers}
+        />
+      )}
 
       {/* Formulaire d'ajout de morceau */}
-      <View style={styles.addForm}>
-        <Text style={styles.subHeader}>Ajouter un morceau</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Titre du morceau"
-          value={trackTitle}
-          onChangeText={setTrackTitle}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Artiste"
-          value={trackArtist}
-          onChangeText={setTrackArtist}
-        />
-        <Button title="Rechercher sur Deezer" onPress={handleSearchTracks} />
-      </View>
+      {canEdit && (
+        <View style={styles.addForm}>
+          <Text style={styles.subHeader}>
+            Ajouter un morceau
+          </Text>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Titre du morceau"
+            value={trackTitle}
+            onChangeText={setTrackTitle}
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="Artiste"
+            value={trackArtist}
+            onChangeText={setTrackArtist}
+          />
+
+          <Button
+            title="Rechercher sur Deezer"
+            onPress={handleSearchTracks}
+          />
+        </View>
+      )}
 
       {/* Liste des morceaux */}
       <FlatList
@@ -365,6 +527,123 @@ export function PlaylistScreen({ route }: Props) {
               onPress={() => setIsModalVisible(false)}
             >
               <Text style={styles.closeButtonText}>Annuler</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        visible={isMembersModalVisible}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() =>
+          setIsMembersModalVisible(false)
+        }
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>
+              Membres de la playlist
+            </Text>
+            <View style={styles.memberForm}>
+              <TextInput
+                style={styles.input}
+                placeholder="Email du membre"
+                value={memberEmail}
+                onChangeText={setMemberEmail}
+                autoCapitalize="none"
+              />
+
+              <View style={styles.roleRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.roleButton,
+                    newMemberRole === "VOTER" &&
+                      styles.roleButtonSelected,
+                  ]}
+                  onPress={() => setNewMemberRole("VOTER")}
+                >
+                  <Text>VOTER</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.roleButton,
+                    newMemberRole === "COLLABORATOR" &&
+                      styles.roleButtonSelected,
+                  ]}
+                  onPress={() =>
+                    setNewMemberRole("COLLABORATOR")
+                  }
+                >
+                  <Text>COLLABORATOR</Text>
+                </TouchableOpacity>
+              </View>
+
+              <Button
+                title="Ajouter / modifier"
+                onPress={handleAddMember}
+              />
+            </View>
+
+            {members && (
+              <>
+                <View style={styles.memberCard}>
+                  <Text style={styles.memberName}>
+                    {members.owner.name}
+                  </Text>
+
+                  <Text style={styles.memberEmail}>
+                    {members.owner.email}
+                  </Text>
+
+                  <Text style={styles.memberRole}>
+                    OWNER
+                  </Text>
+                </View>
+
+                {members.members.map((member) => (
+                  <View
+                    key={member.id}
+                    style={styles.memberCard}
+                  >
+                    <View style={styles.memberInfo}>
+                      <Text style={styles.memberName}>
+                        {member.user.name}
+                      </Text>
+
+                      <Text style={styles.memberEmail}>
+                        {member.user.email}
+                      </Text>
+
+                      <Text style={styles.memberRole}>
+                        {member.role}
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      style={styles.removeMemberButton}
+                      onPress={() =>
+                        handleRemoveMember(member.user.id)
+                      }
+                    >
+                      <Text style={styles.removeMemberText}>
+                        Supprimer
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </>
+            )}
+
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={() =>
+                setIsMembersModalVisible(false)
+              }
+            >
+              <Text style={styles.closeButtonText}>
+                Fermer
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -484,5 +763,65 @@ const styles = StyleSheet.create({
   closeButtonText: {
     fontWeight: "bold",
     color: "#333",
+  },
+  memberCard: {
+    padding: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+
+  memberName: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+
+  memberEmail: {
+    fontSize: 13,
+    color: "#666",
+  },
+
+  memberRole: {
+    fontSize: 12,
+    fontWeight: "bold",
+    marginTop: 4,
+  },
+
+  memberForm: {
+    gap: 10,
+    marginBottom: 15,
+  },
+
+  roleRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+
+  roleButton: {
+    flex: 1,
+    padding: 10,
+    alignItems: "center",
+    backgroundColor: "#eee",
+    borderRadius: 6,
+  },
+
+  roleButtonSelected: {
+    borderWidth: 2,
+    borderColor: "#1976d2",
+  },
+
+  memberInfo: {
+    flex: 1,
+  },
+
+  removeMemberButton: {
+    padding: 8,
+  },
+
+  removeMemberText: {
+    color: "red",
+    fontWeight: "bold",
   },
 });
