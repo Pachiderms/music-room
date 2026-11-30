@@ -2,7 +2,7 @@ import { Response } from 'express';
 import { AuthRequest } from '../authMiddleware';
 import { PlaylistService } from '../services/playlistService';
 import { TrackService } from '../services/trackService';
-import { getIO, revalidateRoom } from '../socket';
+import { emitToPlaylist, revalidateRoom } from '../socket';
 import { fail } from '../httpErrors';
 
 // L'identité vient toujours du jeton vérifié par AuthMiddleware, jamais du corps de la requête.
@@ -106,10 +106,7 @@ export class PlaylistController {
       const track = await TrackService.findOrCreateTrack(req.body);
       const item = await PlaylistService.addTrackToPlaylist(playlistId, track.id, uid(req));
 
-      getIO().to(`playlist:${playlistId}`).emit('track_added', {
-        playlistId,
-        track: item,
-      });
+      emitToPlaylist(playlistId, 'track_added', { playlistId, track: item });
 
       return res.status(201).json(item);
     } catch (error) {
@@ -127,7 +124,7 @@ export class PlaylistController {
       const trackId = String(req.params.trackId);
       await PlaylistService.removeTrackFromPlaylist(playlistId, trackId, uid(req));
 
-      getIO().to(`playlist:${playlistId}`).emit('track_removed', { playlistId, trackId });
+      emitToPlaylist(playlistId, 'track_removed', { playlistId, trackId });
 
       return res.status(200).json({ message: 'Morceau supprimé' });
     } catch (error) {
@@ -146,15 +143,13 @@ export class PlaylistController {
       const userId = uid(req);
 
       const result = await PlaylistService.addVoteToTrack(playlistId, itemId, userId);
-      const room = getIO().to(`playlist:${playlistId}`);
-
-      room.emit(result.hasRemoved ? 'remove_vote_from_track' : 'add_vote_to_track', {
+      emitToPlaylist(
         playlistId,
-        itemId,
-        userId,
-      });
+        result.hasRemoved ? 'remove_vote_from_track' : 'add_vote_to_track',
+        { playlistId, itemId, userId },
+      );
       if (result.hasReordered) {
-        room.emit('track_reordered', { playlistId, items: result.items });
+        emitToPlaylist(playlistId, 'track_reordered', { playlistId, items: result.items });
       }
 
       return res.status(200).json({ success: true, items: result.items });
@@ -170,11 +165,9 @@ export class PlaylistController {
       const userId = uid(req);
 
       const result = await PlaylistService.removeVoteFromTrack(playlistId, itemId, userId);
-      const room = getIO().to(`playlist:${playlistId}`);
-
-      room.emit('remove_vote_from_track', { playlistId, itemId, userId });
+      emitToPlaylist(playlistId, 'remove_vote_from_track', { playlistId, itemId, userId });
       if (result.hasReordered) {
-        room.emit('track_reordered', { playlistId, items: result.items });
+        emitToPlaylist(playlistId, 'track_reordered', { playlistId, items: result.items });
       }
 
       return res.status(200).json({ success: true, items: result.items });
