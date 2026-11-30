@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Lecture seule : aucun job n'a besoin d'écrire dans le dépôt.
+permissions:
+  contents: read
+
+# Un nouveau push annule l'exécution précédente (économie de minutes).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Détection de secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tester le détecteur
+        run: bash scripts/test-check-secrets.sh
+      - name: Analyser les fichiers suivis
+        run: bash scripts/check-secrets.sh
+
+  backend:
+    name: Backend (build et tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          # Base jetable, sans mot de passe, détruite à la fin du job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: ci
+          POSTGRES_DB: musicroom_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d musicroom_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Créer le .env de CI (secret généré à chaque exécution)
+        run: |
+          {
+            echo "DATABASE_URL=postgresql://ci@localhost:5432/musicroom_ci?schema=public"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+          } > .env
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Appliquer les migrations sur une base vide
+        run: npx prisma migrate deploy
+      - run: npm run build
+      - run: npm test
+      - name: Audit des dépendances (informatif jusqu'à l'étape 2)
+        run: npm audit || echo "::warning::npm audit signale des vulnérabilités dans le backend"
+
+  mobile:
+    name: Mobile (typage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
