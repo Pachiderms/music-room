@@ -153,7 +153,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | CI, détecteur de secrets et ses tests | Claude | PR #12 mergée |
 | 2026-11-30 | Réécriture de l'historique | Claude | Validée avant le push forcé |
 | 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | PR #14 mergée |
-| 2026-11-30 | Étape 2 : secrets, dépendances, 44 tests, détecteur renforcé | Claude | À faire |
+| 2026-11-30 | Étape 2 : secrets, dépendances, 44 tests, détecteur renforcé | Claude | PR #16 mergée |
 
 ## Journal des étapes
 
