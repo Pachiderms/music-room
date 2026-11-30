@@ -8,6 +8,7 @@ import {
 } from "react-native-nitro-google-signin";
 
 import { API_BASE_URL } from "../config";
+import { apiFetch } from "../api";
 
 type Props = {
   onSuccess: () => void;
@@ -59,7 +60,7 @@ export function GoogleLoginButton({
         return;
       }
 
-      const backendResponse = await fetch(
+      const backendResponse = await apiFetch(
         `${API_BASE_URL}/auth/google`,
         {
           method: "POST",
@@ -95,4 +96,4 @@ export function GoogleLoginButton({
       onPress={loginWithGoogle}
     />
   );
-}
+}

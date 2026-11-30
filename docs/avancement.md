@@ -11,7 +11,7 @@ Légende : ✅ présent · 🟡 partiel · ❌ absent
 | Vérification | Résultat |
 | --- | --- |
 | `npm run build` (backend) | ✅ |
-| `npm test` (backend) | ✅ 122 tests, 122 réussis (étape 3) |
+| `npm test` (backend) | ✅ 134 tests, 134 réussis (étape 4) |
 | `npx tsc --noEmit` (mobile) | ✅ |
 | `npm audit` (backend et mobile) | ✅ 0 vulnérabilité (étape 2 ; avant : 10 côté backend dont 1 critique, 19 côté mobile) |
 
@@ -66,10 +66,10 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Adresse du back-end configurable (V.5) | 🟡 | `EXPO_PUBLIC_API_URL`, fixée au lancement ; pas de réglage dans l'application. |
 | Authentification sociale mobile (V.5) | 🟡 | Google natif ; non vérifiée sur appareil. |
 | Protection des données (V.6) | ✅ | JWT vérifié (HS256) et session révocable, rôles contrôlés dans les services, validation de toutes les entrées REST et Socket.IO, aucune fuite de hash ni de détail interne. Tests à l'appui (étape 3). |
-| Force brute, vol de session (V.6) | 🟡 | Limitation de débit partagée entre instances (en base), révocation des jetons à la déconnexion et au reset. Reste : le mobile n'appelle pas la déconnexion, pas de refresh token. |
-| Logs des actions mobiles (V.6) | ❌ | Plateforme, appareil et version non transmis. |
+| Force brute, vol de session (V.6) | 🟡 | Limitation de débit partagée entre instances (en base), révocation des jetons à la déconnexion et au reset. Le mobile appelle la déconnexion (étape 3 bis). Reste : pas de refresh token. |
+| Logs des actions mobiles (V.6) | ✅ | Chaque requête REST et chaque événement Socket.IO produit une ligne JSON avec plateforme, appareil, version, utilisateur, route, statut et durée (étape 4). Non vérifié sur appareil réel. |
 | Montée en charge (V.7) | ❌ | Aucune mesure. |
-| Tests par couche, CI (V.8) | 🟡 | Tests de services, de modèles, du middleware JWT et de l'authentification Socket.IO ; rien sur les routes HTTP ni le mobile ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
+| Tests par couche, CI (V.8) | 🟡 | Tests de services, de modèles, de l'API HTTP, du middleware JWT, de Socket.IO, du journal ; mobile : logique de session et d'identification du client (aucun test d'écran) ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
 | Secrets hors du dépôt (V.8) | 🟡 | Voir ci-dessous. |
 | Installation depuis un clone (IV.1) | 🟡 | `Makefile` présent ; non rejoué de bout en bout. |
 
@@ -84,7 +84,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 
 ### Sécurité de l'API
 
-- JWT d'une heure stocké dans `AsyncStorage` côté mobile (pas de refresh token). La révocation existe côté serveur (déconnexion, reset), mais le mobile n'appelle pas encore `POST /api/auth/logout`.
+- JWT d'une heure stocké dans `AsyncStorage` côté mobile (pas de refresh token). Le bouton « Déconnexion » révoque la session côté serveur (étape 3 bis) ; un jeton expiré ou révoqué n'est pas encore géré par un retour automatique à l'écran de connexion.
 - Les métadonnées des morceaux sont validées en forme (type, longueur, URL http(s)) mais reprises du client sans comparaison avec Deezer.
 - Limitation de débit à fenêtre fixe : une rafale à cheval sur deux fenêtres peut atteindre le double de la limite. Pas de verrouillage de compte après N échecs (volontaire : il permettrait de bloquer un tiers).
 - `TRUST_PROXY` doit être réglé selon l'hébergement : trop haut, l'adresse IP est falsifiable et la limitation contournable.
@@ -105,8 +105,9 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | 1 ✅ | CI (PR #12 mergée, non exécutée sur GitHub : quota épuisé) | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
 | 1 bis ✅ | Nettoyage de l'historique | Retrait de `node_modules`, du client généré et de l'ancien `.env` |
 | 2 🟡 | Secrets et hygiène | Fait : secrets hors du dépôt, seed, `project_dump.txt`, dépendances, tests manquants. Reste : base de test dédiée |
-| 3 🟡 | Durcissement de l'API | Fait : validation, fuites, limitation de débit, sessions, CORS. Reste : appel de la déconnexion côté mobile |
-| 4 | Logs | Plateforme, appareil, version sur chaque action |
+| 3 ✅ | Durcissement de l'API | Validation, fuites, limitation de débit, sessions, CORS (PR #17) |
+| 3 bis ✅ | Déconnexion mobile | Le bouton révoque la session côté serveur ; premiers tests mobiles |
+| 4 ✅ | Logs | Plateforme, appareil, version sur chaque action (étape 4) |
 | 5 | Documentation API | OpenAPI / Swagger |
 | 6 | Playlist Editor | Déplacement, concurrence, licences, découverte |
 | 7 | Track Vote | Événements, licences (invités, lieu et horaire), concurrence |
@@ -152,7 +153,9 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | Réécriture de l'historique | Claude | Validée avant le push forcé |
 | 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | PR #14 mergée |
 | 2026-11-30 | Étape 2 : secrets, dépendances, 44 tests, détecteur renforcé | Claude | PR #16 mergée |
-| 2026-11-30 | Étape 3 : durcissement de l'API (validation, débit, sessions, CORS) | Claude | À faire |
+| 2026-11-30 | Étape 3 : durcissement de l'API (validation, débit, sessions, CORS) | Claude | PR #17, relecture en cours |
+| 2026-11-30 | Étape 3 bis : déconnexion mobile | Claude | PR #18, relecture en cours |
+| 2026-11-30 | Étape 4 : journal des actions (plateforme, appareil, version) | Claude | À faire |
 
 ## Journal des étapes
 
@@ -297,3 +300,43 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **Tests en local** (CI GitHub bloquée, jugée équivalente) : base PostgreSQL 16 jetable, migrations sur base vide, aucune dérive du schéma, build, **122/122 tests** (53 ajoutés : `api_hardening.ts`, 4 tests Socket.IO, 4 tests du middleware), `npm audit` 0, détecteur de secrets, build Docker.
 
 **Mutations** (16 retenues, toutes annulées, aucune commitée) : limite de débit désactivée ou non cumulative, mot de passe sans minimum, URL non filtrée, corps non remplacé par la valeur validée, vérification de version de session retirée, algorithme JWT non imposé, reset sans révocation, CORS ouvert, mapping 403 retiré, contrôle d'édition avant création du morceau retiré, erreur d'envoi relancée, hash renvoyé à la connexion Google, `helmet` retiré, limite globale retirée, expulsion de room retirée : 15 détectées au premier passage ; la limite globale survivait, d'où un test ajouté, puis détectée. Une mutation de l'authentification Socket.IO (décodage sans vérification) a été écartée : elle cassait le code (import manquant) et ne prouvait rien ; le contrôle de session Socket.IO est couvert par le test du jeton révoqué.
+
+### Étape 3 bis : déconnexion mobile (2026-11-30)
+
+**Pourquoi** : la révocation de session existait côté serveur (étape 3) mais le bouton « Déconnexion » ne faisait qu'effacer le jeton local : un jeton volé restait valable jusqu'à son expiration.
+
+**Ce qui change** :
+
+- `mobile/src/session.ts` : `logout()` appelle `POST /api/auth/logout` avec le jeton, puis efface le jeton local **dans tous les cas** (réseau coupé, serveur en erreur, jeton déjà expiré) pour que l'utilisateur puisse toujours sortir. Sans dépendance à React Native, donc testable avec Node.
+- `UserScreen.tsx` utilise `logout()`.
+- Premiers tests mobiles (`npm test`, `node:test` + `tsx`), ajoutés à la CI.
+
+**Alternative écartée** : ne pas effacer le jeton local si le serveur échoue (piégerait l'utilisateur hors ligne).
+
+**Limites** : si le réseau est coupé, la session reste valable côté serveur jusqu'à expiration (1 h) ; le retour automatique à la connexion sur 401 n'existe pas ; écran non testé sur appareil.
+
+**Tests en local** : 6 tests mobile, `tsc --noEmit`, `npm audit` 0. **Mutations** (5, annulées) : jeton jamais effacé (4 échecs), effacement hors `finally` (3), jeton non envoyé (1), appel sans jeton (1), révocation toujours annoncée (2) : 5 détectées.
+
+### Étape 4 : journal des actions (2026-11-30)
+
+**Pourquoi** : le sujet exige que toute action mobile génère un log serveur avec la plateforme, l'appareil et la version de l'application. Rien n'était transmis ni journalisé.
+
+**Ce qui change** :
+
+- **Mobile** : `apiFetch` (`src/api.ts`) remplace `fetch` pour tous les appels au back-end et ajoute `X-Client-Platform` (ios, android, web), `X-Client-Device` (modèle, via `expo-device`) et `X-Client-App-Version` (via `expo-constants`). Les mêmes valeurs sont envoyées à la connexion Socket.IO (`auth.client`). Logique pure dans `src/client.ts` (assainissement, fusion des en-têtes), testée.
+- **Backend** : `requestLogger` (premier middleware) écrit à la fin de chaque réponse **une ligne JSON** : `time`, `requestId` (renvoyé aussi dans `X-Request-Id`), `method`, `route`, `status`, `durationMs`, `userId`, `ip`, `client`, `userAgent`, `level` (`info`, `warn` pour 4xx, `error` pour 5xx). Les refus (401, 404, 413, 429) sont journalisés. Socket.IO : connexion, refus d'authentification, accès à une playlist (accordé ou refusé), sortie, déconnexion.
+- **Sans état local** : journal sur la sortie standard, une ligne par événement ; l'hébergement agrège (`docker logs`, collecteur). Rien n'est stocké en base, donc aucun coût d'écriture ni de purge.
+- **Confidentialité** : ni mot de passe, ni jeton, ni en-tête `Authorization`, ni corps, ni **query string** (le lien de vérification d'e-mail porte un jeton), ni adresse e-mail. Les identifiants de la route sont remplacés par `:id`. Les valeurs fournies par le client sont contrôlées : absentes → `unknown`, hors jeu de caractères attendu ou trop longues → `invalid`, jamais recopiées brutes. Le JSON échappe les retours à la ligne : pas de fausse ligne de journal.
+
+**Alternatives écartées** : table `ActionLog` en base (une écriture par requête, purge à gérer, inutile tant qu'un collecteur de logs existe) ; refuser les requêtes sans en-têtes client (casserait le web, curl et les tests) ; `expo-device` remplacé par `Platform` seul (pas de modèle d'appareil).
+
+**Limites** :
+
+- L'identification est **déclarative** : un client malveillant peut mentir sur sa plateforme ou sa version. Le journal sert à l'exploitation et à l'audit, pas à l'authentification.
+- Pas de rotation ni de rétention gérées par l'application (à la charge de l'hébergement).
+- Les actions purement locales du mobile (navigation, saisie) ne passent pas par le serveur et ne sont donc pas journalisées.
+- Non vérifié sur appareil : valeurs réelles de `expo-device` et `expo-constants`.
+
+**Tests en local** (CI GitHub bloquée, jugée équivalente) : base PostgreSQL 16 jetable, migrations, aucune dérive, build, **134/134 tests backend** (12 ajoutés dans `action_logs.ts`), 14 tests mobiles (8 ajoutés), `tsc` mobile, `npm audit` 0 des deux côtés, export web Expo, build Docker, détecteur de secrets.
+
+**Mutations** (15, annulées, aucune commitée), toutes détectées : journal retiré de l'application (7 échecs), query string journalisée, UUID non remplacés, plateforme jamais lue, valeur client recopiée sans contrôle, `userId` jamais renseigné, niveau `warn` supprimé, corps de requête ajouté au journal, client socket non conservé, journal d'accès socket retiré, journal d'échec d'authentification socket retiré (côté backend, `action_logs.ts`) ; assainissement des en-têtes retiré, longueur non bornée, en-têtes existants perdus, version non envoyée (côté mobile, `client.test.ts`).

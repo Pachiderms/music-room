@@ -148,6 +148,18 @@ EXPO_PUBLIC_API_URL=http://localhost:3000
 
 ---
 
+## Journal des actions
+
+Chaque requête REST et chaque événement Socket.IO écrit une ligne JSON sur la sortie standard du backend (`docker compose logs -f backend`), avec la plateforme, l'appareil et la version de l'application envoyés par le mobile (`X-Client-Platform`, `X-Client-Device`, `X-Client-App-Version`), l'utilisateur, la route, le statut et la durée. Les mots de passe, jetons, corps de requête et query strings n'y figurent jamais.
+
+Exemple :
+
+```json
+{"time":"2026-11-30T17:00:00.000Z","type":"http","level":"info","requestId":"…","method":"GET","route":"/api/playlists/:id","status":200,"durationMs":12,"userId":"…","ip":"::1","client":{"platform":"android","device":"Pixel 8","appVersion":"1.0.0"}}
+```
+
+---
+
 ## Suite de Tests & Validation
 
 Les tests backend utilisent le test runner natif de Node.js : `node:test`.
