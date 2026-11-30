@@ -47,3 +47,5 @@ yarn-error.*
 # Native temporary files
 .kotlin/
 *.orig.*
+# Dumps de code (contiennent le code, jamais à versionner)
+project_dump*.txt

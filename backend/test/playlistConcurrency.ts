@@ -37,7 +37,7 @@ describe('PlaylistService - Tests de Concurrence', () => {
       const user = await prisma.user.create({
         data: {
           email: `concurrent_user_${i}@test.com`,
-          passwordHash: 'password123',
+          passwordHash: 'not-a-real-hash',
           name: `User ${i}`,
         },
       });

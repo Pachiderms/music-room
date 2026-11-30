@@ -49,6 +49,18 @@ check "token GitHub refusé" 1 config.txt "ghp_$(repeat a 36)"
 check "token GitHub fin refusé" 1 config.txt "github_pat_$(repeat a 70)"
 check "clé live refusée" 1 config.txt "sk_live_$(repeat a 24)"
 check "JWT refusé" 1 config.txt "eyJ$(repeat a 20).eyJ$(repeat b 20).$(repeat c 20)"
+check "hash bcrypt refusé" 1 config.txt "$(printf '%s' '$2b$10$')$(repeat a 53)"
+check "mot de passe YAML littéral refusé" 1 docker-compose.yml "    POSTGRES_PASSWORD: $(repeat x 10)"
+check "mot de passe YAML entre guillemets refusé" 1 docker-compose.yml "      JWT_SECRET: \"$(repeat x 10)\""
+check "mot de passe YAML via variable accepté" 0 docker-compose.yml '    POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?manquant}"'
+check "clé YAML sans valeur sensible acceptée" 0 docker-compose.yml "    POSTGRES_USER: musicroom"
+check "URL avec mot de passe littéral refusée" 1 backend/.env.example "DATABASE_URL=\"postgresql://app:$(repeat x 10)@localhost/db\""
+check "URL avec mot de passe factice acceptée" 0 backend/.env.example 'DATABASE_URL="postgresql://UTILISATEUR:MOT_DE_PASSE@localhost/db"'
+check "URL avec variable acceptée" 0 docker-compose.yml '      DATABASE_URL: "postgresql://${U}:${P}@db/app"'
+check ".env.example avec vrai secret refusé" 1 .env.example "JWT_SECRET=$(repeat x 40)"
+check ".env.example avec mot de passe refusé" 1 backend/.env.example "SEED_PASSWORD=$(repeat x 12)"
+check ".env.example avec valeur générée accepté" 0 .env.example "JWT_SECRET=GENERE_PAR_MAKE_ENV"
+check ".env.example avec valeur vide accepté" 0 .env.example "JWT_SECRET="
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures test(s) en échec."
