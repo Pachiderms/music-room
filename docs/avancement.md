@@ -1,0 +1,157 @@
+# Avancement : Music Room
+
+Dernière mise à jour : 2026-11-30. Base analysée : `main` au commit `0aa8d74`.
+
+Sources : `README.md`, sujet « Music Room » v6, lecture du code. Les constats viennent d'une lecture statique, sauf mention d'une vérification exécutée.
+
+Légende : ✅ présent · 🟡 partiel · ❌ absent
+
+## Vérifications exécutées (2026-11-30)
+
+| Vérification | Résultat |
+| --- | --- |
+| `npm run build` (backend) | ✅ |
+| `npm test` (backend) | ✅ 21 tests, 21 réussis |
+| `npx tsc --noEmit` (mobile) | ✅ |
+| `npm audit` (backend) | ❌ 10 vulnérabilités (1 critique, 8 hautes, 1 modérée), dont `nodemailer` et `prisma` en dépendances directes |
+
+Conditions : Node 22, PostgreSQL 16 local. Les binaires Prisma n'étant pas téléchargeables dans cet environnement, les migrations SQL ont été appliquées avec `psql` : `prisma migrate deploy` n'a pas été vérifié.
+
+Non vérifié : build Docker, lancement de l'application, parcours Android / iOS / web, envoi d'e-mails, Google Sign-In, appels Deezer réels.
+
+## Conformité au sujet
+
+### Utilisateur (V.1)
+
+| Exigence | État | Détail |
+| --- | --- | --- |
+| Compte e-mail / mot de passe | 🟡 | Fonctionne ; aucune règle sur le format de l'e-mail ni la longueur du mot de passe à l'inscription (8 caractères exigés au reset seulement). |
+| Compte via Google ou Facebook | 🟡 | Google sur mobile natif ; le bouton web ne rend rien. |
+| Lier un compte social à un compte existant | ❌ | Le serveur répond « Google account must be linked first » sans route de liaison. |
+| Validation de l'e-mail | 🟡 | Présente ; lien codé en dur sur `localhost:3000`. |
+| Mot de passe oublié | 🟡 | Présent ; lien codé en dur sur `localhost:8081`. |
+| Profil : public, amis, privé, préférences musicales | ❌ | Seuls `name` et `location` existent ; pas de notion d'ami. |
+
+### Services (V.2) : au moins 2 sur 3
+
+**Music Playlist Editor**
+
+| Exigence | État | Détail |
+| --- | --- | --- |
+| Édition temps réel | 🟡 | Ajout et suppression diffusés par Socket.IO. |
+| Déplacer des morceaux | ❌ | Aucune route de déplacement : l'ordre ne change que par les votes. |
+| Visibilité publique / privée | ✅ | Playlist privée réservée au propriétaire et aux membres. |
+| Licence d'édition réservée aux invités | 🟡 | Une playlist publique est modifiable par tout non-membre ; pas de réglage pour la restreindre. |
+| Trouver les playlists publiques ou partagées | ❌ | La liste ne renvoie que les playlists possédées. |
+| Concurrence | ❌ | Position calculée hors transaction à l'ajout, sans contrainte d'unicité ; pas de renumérotation à la suppression. |
+
+**Music Track Vote**
+
+| Exigence | État | Détail |
+| --- | --- | --- |
+| Proposer et voter, réordonnancement | 🟡 | Votes sur les morceaux d'une playlist, un vote par utilisateur et par playlist ; pas d'entité « événement » ni de lecture en cours. |
+| Visibilité publique / privée | 🟡 | Héritée de la playlist ; pas de découverte des événements. |
+| Licence « invités seulement » | 🟡 | Rôles `VOTER` / `COLLABORATOR`, mais tout le monde vote sur une playlist publique. |
+| Licence lieu + plage horaire | ❌ | |
+| Concurrence | 🟡 | Transaction et contraintes uniques, 2 tests ; isolation par défaut, risque de positions incohérentes entre votes simultanés (non reproduit). |
+
+**Music Control Delegation** : ❌ aucun code (appareils, licences par appareil, délégation à des amis).
+
+### Exigences transverses
+
+| Exigence | État | Détail |
+| --- | --- | --- |
+| Back-end source de vérité (V.3) | 🟡 | Les modifications passent par l'API ; les métadonnées des morceaux sont reprises du client sans contrôle. |
+| Documentation de l'API (V.4) | ❌ | Pas de Swagger / OpenAPI ; choix REST + JSON à justifier. |
+| Adresse du back-end configurable (V.5) | 🟡 | `EXPO_PUBLIC_API_URL`, fixée au lancement ; pas de réglage dans l'application. |
+| Authentification sociale mobile (V.5) | 🟡 | Google natif ; non vérifiée sur appareil. |
+| Protection des données (V.6) | 🟡 | JWT et rôles ; voir « Problèmes connus ». |
+| Force brute, vol de session (V.6) | ❌ | Pas de limitation de débit ni de révocation de session. |
+| Logs des actions mobiles (V.6) | ❌ | Plateforme, appareil et version non transmis. |
+| Montée en charge (V.7) | ❌ | Aucune mesure. |
+| Tests par couche, CI (V.8) | 🟡 | Tests de services et de modèles ; rien sur l'API HTTP, Socket.IO ou le mobile ; pas de CI. |
+| Secrets hors du dépôt (V.8) | 🟡 | Voir ci-dessous. |
+| Installation depuis un clone (IV.1) | 🟡 | `Makefile` présent ; non rejoué de bout en bout. |
+
+## Problèmes connus
+
+### Secrets et dépôt (priorité haute)
+
+- `docker-compose.yml` contient le mot de passe PostgreSQL en clair ; `backend/.env.example` reprend la même valeur.
+- `backend/prisma/seed.ts` contient un mot de passe de compte de test en clair.
+- Un `backend/.env` a été commité (`b6f17dd`) puis supprimé (`fc099a4`). Il reste dans l'historique ; la seule variable relevée est `DATABASE_URL`, avec une valeur de développement.
+- `project_dump.txt` (copie du code, environ 130 Ko) est versionné ; il est périmé et risque d'embarquer un secret à une prochaine régénération.
+- `app.json` contient un identifiant client OAuth Google (schéma d'URL iOS). Ce type d'identifiant est embarqué dans l'application et n'est pas un secret, mais à pouvoir justifier en soutenance.
+
+### Sécurité de l'API
+
+- La connexion Google renvoie l'objet utilisateur complet, `passwordHash` compris.
+- Certaines réponses 401 exposent `debugUserObj` ; plusieurs routes renvoient `error.message` brut.
+- CORS accepte toute origine, avec `credentials`.
+- JWT d'une heure, non révocable (même après reset du mot de passe), stocké dans `AsyncStorage`.
+- Un membre retiré reste dans la room Socket.IO et continue de recevoir les événements.
+- Les ports PostgreSQL et Mailpit sont publiés sur toutes les interfaces.
+- Dépendances vulnérables (voir `npm audit`).
+
+### Fonctionnel et qualité
+
+- Retirer un vote inexistant renvoie une erreur 500.
+- La suppression d'un morceau retire toutes ses occurrences dans la playlist.
+- Deux routes de création de playlist (`/api/playlists` et `/api/users/playlists`).
+- À la connexion, « e-mail non vérifié » est masqué par une erreur générique.
+- Les tests et le seed effacent la base de développement.
+- Le `README.md` est en retard : « Prochaine étape » liste les permissions déjà livrées (PR #8), et `make clean` y est décrit sans la suppression des volumes.
+
+## Feuille de route proposée (à valider)
+
+| # | Étape | Contenu |
+| --- | --- | --- |
+| 0 | Documentation de travail | `CLAUDE.md`, `docs/avancement.md` |
+| 1 | CI | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
+| 2 | Secrets et hygiène | Variables dans `.env`, mot de passe du seed, `project_dump.txt`, base de test dédiée, dépendances |
+| 3 | Durcissement de l'API | Validation des entrées, fuites de données, limitation de débit, sessions, CORS |
+| 4 | Logs | Plateforme, appareil, version sur chaque action |
+| 5 | Documentation API | OpenAPI / Swagger |
+| 6 | Playlist Editor | Déplacement, concurrence, licences, découverte |
+| 7 | Track Vote | Événements, licences (invités, lieu et horaire), concurrence |
+| 8 | Comptes | Liaison sociale, profil, amis, préférences, liens d'e-mail configurables |
+| 9 | Mobile | Écrans correspondants, adresse du back-end configurable |
+| 10 | Montée en charge | Tests de charge, plusieurs instances, rapport |
+| 11 | Control Delegation | Optionnel pour le minimum « 2 sur 3 » |
+
+## Décisions
+
+### Prises
+
+| Date | Décision | Raison |
+| --- | --- | --- |
+| 2026-11-30 | Une étape = une branche + une PR vers `main`, `avancement.md` mis à jour dans la même PR | Méthode demandée |
+| 2026-11-30 | Tests fonctionnels, de sécurité et de mutation à chaque étape ; CI verte avant merge sauf mention contraire | Méthode demandée |
+| 2026-11-30 | Coût maximal de 0 € et architecture scalable | Contraintes du projet |
+| 2026-11-30 | `.env` et secrets jamais commités ni visibles dans le dépôt | Sécurité, exigence du sujet |
+
+Choix déjà en place dans le code (justification à rédiger pour la soutenance) : Node.js / TypeScript / Express, PostgreSQL / Prisma, Socket.IO, React Native / Expo, API REST en JSON, Deezer, Mailpit en développement.
+
+### À trancher
+
+- Quels services livrer ? Proposition : Playlist Editor et Track Vote, déjà entamés.
+- Plateforme mobile de référence : le sujet n'en exige qu'une. Android évite les frais d'un compte développeur Apple pour la distribution.
+- Hébergement à 0 € (machine locale ou offre gratuite), à choisir avant les tests de charge.
+- Socket.IO sur plusieurs instances : adaptateur (par exemple Redis auto-hébergé).
+- Réécrire ou non l'historique git pour en retirer l'ancien `backend/.env`.
+- Protection de `main` : sur un compte GitHub gratuit, la protection de branche n'est pas disponible pour les dépôts privés (à vérifier dans les réglages). À défaut, la règle repose sur la discipline.
+- CI : surveiller le quota de minutes GitHub Actions des dépôts privés et laisser la limite de dépense à 0.
+
+## Transparence sur l'usage de l'IA
+
+| Date | Contenu | Outil | Relecture humaine |
+| --- | --- | --- | --- |
+| 2026-11-30 | Rédaction de `CLAUDE.md` et de ce document | Claude | À faire |
+
+## Journal des étapes
+
+### Étape 0 : documentation de travail (2026-11-30)
+
+- **Pourquoi** : fixer la méthode, les contraintes et l'état réel du projet avant de développer.
+- **Ce qui change** : ajout de `CLAUDE.md` et `docs/avancement.md` ; aucun code modifié.
+- **Tests** : vérifications ci-dessus sur le code existant. Pas de test de mutation (documentation seule). Pas de CI à ce jour.
