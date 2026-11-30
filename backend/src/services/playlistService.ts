@@ -187,17 +187,26 @@ export class PlaylistService {
 
     const position = lastItem ? lastItem.position + 1 : 1;
 
-    return prisma.playlistItem.create({
-      data: {
-        playlistId,
-        trackId,
-        addedById,
-        position,
-      },
-      include: {
-        track: true,
-      },
-    });
+    try {
+      return await prisma.playlistItem.create({
+        data: {
+          playlistId,
+          trackId,
+          addedById,
+          position,
+        },
+        include: {
+          track: true,
+        },
+      });
+    } catch (error: any) {
+      // Contrainte unique (playlistId, trackId) : le morceau est déjà dans la playlist,
+      // y compris si deux ajouts simultanés ont passé la vérification en même temps.
+      if (error?.code === 'P2002') {
+        throw new Error('Track already in playlist');
+      }
+      throw error;
+    }
   }
 
   static async deletePlaylist(playlistId: string, userId: string) {

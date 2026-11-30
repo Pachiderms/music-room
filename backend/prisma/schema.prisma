@@ -109,6 +109,8 @@ model PlaylistItem {
   votes     MusicTrackVote[]
   createdAt DateTime         @default(now())
 
+  // Un même morceau ne figure qu'une fois dans une playlist (issue #10).
+  @@unique([playlistId, trackId])
   @@index([playlistId, position])
 }
 

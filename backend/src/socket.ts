@@ -149,3 +149,13 @@ export const revalidateRoom = async (playlistId: string): Promise<void> => {
     }
   }
 };
+
+// Diffusion temps réel « au mieux » : l'écriture en base a déjà réussi, une diffusion impossible
+// (Socket.IO non initialisé, erreur de l'adaptateur) ne doit pas transformer un succès en erreur 500.
+export const emitToPlaylist = (playlistId: string, event: string, payload: unknown): void => {
+  try {
+    getIO().to(`playlist:${playlistId}`).emit(event, payload);
+  } catch (error) {
+    console.error(`Diffusion Socket.IO impossible (${event}) :`, error);
+  }
+};

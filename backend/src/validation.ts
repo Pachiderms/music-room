@@ -11,6 +11,17 @@ const httpUrl = z
   .max(2048)
   .refine((u) => /^https?:\/\//i.test(u), 'URL http(s) attendue');
 
+// Identifiant d'un morceau d'après son URL Deezer (https://www.deezer.com/[fr/]track/<id>).
+function deezerIdOf(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' || u.hostname !== 'www.deezer.com') return null;
+    return /^\/(?:[a-z]{2}\/)?track\/(\d+)$/.exec(u.pathname)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export const schemas = {
   register: z.object({
     email,
@@ -42,6 +53,12 @@ export const schemas = {
     providerId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
     url: httpUrl,
     coverImageUrl: httpUrl.optional(),
+  }).superRefine((t, ctx) => {
+    // L'URL Deezer est dérivée de l'identifiant : sans ce contrôle, un client pourrait
+    // enregistrer le même morceau sous plusieurs identifiants (doublons, métadonnées forgées).
+    if (t.provider === 'DEEZER' && deezerIdOf(t.url) !== t.providerId) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: "URL incohérente avec l'identifiant Deezer" });
+    }
   }),
   search: z.object({ q: z.string().trim().min(1).max(100) }),
 

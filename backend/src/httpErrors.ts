@@ -26,6 +26,9 @@ export function fail(res: Response, error: any, m: Messages) {
   ) {
     return reply(404, m.notFound ?? 'Ressource introuvable.');
   }
+  if (msg === 'Track already in playlist') {
+    return reply(409, 'Ce morceau est déjà dans la playlist.');
+  }
   if (msg === 'Invalid role') {
     return reply(400, 'Rôle invalide.');
   }

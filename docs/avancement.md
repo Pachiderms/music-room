@@ -11,7 +11,7 @@ Légende : ✅ présent · 🟡 partiel · ❌ absent
 | Vérification | Résultat |
 | --- | --- |
 | `npm run build` (backend) | ✅ |
-| `npm test` (backend) | ✅ 134 tests, 134 réussis (étape 4) |
+| `npm test` (backend) | ✅ 146 tests, 146 réussis (correctif issue #10) |
 | `npx tsc --noEmit` (mobile) | ✅ |
 | `npm audit` (backend et mobile) | ✅ 0 vulnérabilité (étape 2 ; avant : 10 côté backend dont 1 critique, 19 côté mobile) |
 
@@ -43,7 +43,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Visibilité publique / privée | ✅ | Playlist privée réservée au propriétaire et aux membres. |
 | Licence d'édition réservée aux invités | 🟡 | Une playlist publique est modifiable par tout non-membre ; pas de réglage pour la restreindre. |
 | Trouver les playlists publiques ou partagées | ❌ | La liste ne renvoie que les playlists possédées. |
-| Concurrence | ❌ | Position calculée hors transaction à l'ajout, sans contrainte d'unicité ; pas de renumérotation à la suppression. |
+| Concurrence | 🟡 | Doublon de morceau impossible, même sous ajouts simultanés (issue #10) ; reste : position calculée hors transaction à l'ajout (deux ajouts simultanés de morceaux différents peuvent obtenir la même position) et pas de renumérotation à la suppression. |
 
 **Music Track Vote**
 
@@ -92,7 +92,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 
 ### Fonctionnel et qualité
 
-- La suppression d'un morceau retire toutes ses occurrences dans la playlist.
+- La suppression d'un morceau retire toutes ses occurrences dans la playlist (désormais au plus une).
 - Deux routes de création de playlist (`/api/playlists` et `/api/users/playlists`).
 - Les tests et le seed effacent la base de développement.
 - Le `README.md` est en retard : « Prochaine étape » liste les permissions déjà livrées (PR #8), et `make clean` y est décrit sans la suppression des volumes.
@@ -156,6 +156,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | Étape 3 : durcissement de l'API (validation, débit, sessions, CORS) | Claude | PR #17 mergée |
 | 2026-11-30 | Étape 3 bis : déconnexion mobile | Claude | PR #18 mergée (dans #17) |
 | 2026-11-30 | Étape 4 : journal des actions (plateforme, appareil, version) | Claude | PR #19 mergée (dans #17) |
+| 2026-11-30 | Correctif issue #10 : doublons de morceaux | Claude | À faire |
 
 ## Journal des étapes
 
@@ -340,3 +341,26 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **Tests en local** (CI GitHub bloquée, jugée équivalente) : base PostgreSQL 16 jetable, migrations, aucune dérive, build, **134/134 tests backend** (12 ajoutés dans `action_logs.ts`), 14 tests mobiles (8 ajoutés), `tsc` mobile, `npm audit` 0 des deux côtés, export web Expo, build Docker, détecteur de secrets.
 
 **Mutations** (15, annulées, aucune commitée), toutes détectées : journal retiré de l'application (7 échecs), query string journalisée, UUID non remplacés, plateforme jamais lue, valeur client recopiée sans contrôle, `userId` jamais renseigné, niveau `warn` supprimé, corps de requête ajouté au journal, client socket non conservé, journal d'accès socket retiré, journal d'échec d'authentification socket retiré (côté backend, `action_logs.ts`) ; assainissement des en-têtes retiré, longueur non bornée, en-têtes existants perdus, version non envoyée (côté mobile, `client.test.ts`).
+
+### Correctif de l'issue #10 : doublons de morceaux (2026-11-30)
+
+**Constat** : la capture jointe montre le même morceau deux fois dans une playlist, avec 4 et 2 votes. La contrainte `(providerId, provider)` existait déjà sur `MusicTrack`, donc le doublon est dans `PlaylistItem` : rien n'empêchait d'ajouter deux fois le même morceau à une playlist (double clic, deux appareils, requêtes simultanées).
+
+**Pourquoi pas la piste de l'issue** (rendre `url` unique sur `MusicTrack`) : `MusicTrack` est déjà unique par `(providerId, provider)` et l'URL Deezer en est dérivée ; une contrainte sur `url` n'aurait pas empêché le doublon constaté, qui porte sur la liaison playlist ↔ morceau.
+
+**Ce qui change** :
+
+- Contrainte `@@unique([playlistId, trackId])` sur `PlaylistItem`. La migration `20261130190000_unique_playlist_track` **fusionne d'abord les doublons existants** : on garde l'entrée la plus ancienne, les votes des doublons lui sont rattachés (aucun conflit : un utilisateur n'a qu'un vote par playlist), les positions sont renumérotées. Vérifié sur des données réelles : deux entrées à 1 et 2 votes deviennent une entrée à 3 votes.
+- Ajouter un morceau déjà présent renvoie **409** « Ce morceau est déjà dans la playlist. » (y compris si dix requêtes arrivent en même temps).
+- `findOrCreateTrack` utilise un `INSERT ... ON CONFLICT DO NOTHING` atomique. Le `upsert` de Prisma a été essayé et écarté : 20 appels simultanés échouent sur la contrainte.
+- L'URL d'un morceau Deezer doit correspondre à son identifiant (`https://www.deezer.com/[fr/]track/<id>`) : sans ce contrôle, un client pouvait enregistrer le même morceau sous plusieurs identifiants.
+- La diffusion Socket.IO (`emitToPlaylist`) est « au mieux » : un échec de diffusion ne transforme plus une écriture réussie en erreur 500 (qui invitait à réessayer, donc à créer un doublon).
+
+**Limites** :
+
+- Deux versions différentes d'un même titre (identifiants Deezer distincts, par exemple album et single) restent deux morceaux : ce sont légitimement deux enregistrements. Fusionner par titre et artiste serait une heuristique risquée.
+- La migration supprime des lignes (les doublons) : à lancer en connaissance de cause sur une base contenant des données à garder.
+
+**Tests en local** (CI GitHub bloquée, jugée équivalente) : base PostgreSQL 16 jetable, migrations, aucune dérive, build, **146/146 tests** (12 ajoutés dans `playlist_duplicates.ts`), `npm audit` 0, build Docker, détecteur de secrets. Migration rejouée sur une base contenant des doublons.
+
+**Mutations** (6, annulées, aucune commitée), toutes détectées : gestion de la violation de contrainte retirée (1 échec), `ON CONFLICT DO NOTHING` remplacé (1), contrôle de l'URL Deezer retiré (2), diffusion Socket.IO non protégée (7), mapping 409 retiré (2), contrainte unique supprimée en base (4).
