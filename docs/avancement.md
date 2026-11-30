@@ -69,7 +69,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Force brute, vol de session (V.6) | ❌ | Pas de limitation de débit ni de révocation de session. |
 | Logs des actions mobiles (V.6) | ❌ | Plateforme, appareil et version non transmis. |
 | Montée en charge (V.7) | ❌ | Aucune mesure. |
-| Tests par couche, CI (V.8) | 🟡 | Tests de services et de modèles ; rien sur l'API HTTP, Socket.IO ou le mobile ; CI ajoutée à l'étape 1. |
+| Tests par couche, CI (V.8) | 🟡 | Tests de services et de modèles ; rien sur l'API HTTP, Socket.IO ou le mobile ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
 | Secrets hors du dépôt (V.8) | 🟡 | Voir ci-dessous. |
 | Installation depuis un clone (IV.1) | 🟡 | `Makefile` présent ; non rejoué de bout en bout. |
 
@@ -107,7 +107,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | # | Étape | Contenu |
 | --- | --- | --- |
 | 0 ✅ | Documentation de travail | `CLAUDE.md`, `docs/avancement.md` |
-| 1 🟡 | CI (PR en cours) | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
+| 1 🟡 | CI (bloquée : compte GitHub) | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
 | 2 | Secrets et hygiène | Variables dans `.env`, mot de passe du seed, `project_dump.txt`, base de test dédiée, dépendances |
 | 3 | Durcissement de l'API | Validation des entrées, fuites de données, limitation de débit, sessions, CORS |
 | 4 | Logs | Plateforme, appareil, version sur chaque action |
@@ -203,3 +203,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 Une erreur de type volontaire côté mobile est aussi détectée par `tsc`.
 
 **À faire** : écrire les tests qui tuent les mutations survivantes, en priorité JWT, membres, reset de mot de passe et Socket.IO (au plus tard à l'étape 3).
+
+**Résultat sur GitHub (PR #12)** : ❌ les trois jobs ne démarrent pas. GitHub indique un paiement du compte en échec ou une limite de dépense à augmenter. Aucune étape n'a été exécutée : **le workflow n'est donc pas encore validé sur GitHub**.
+
+Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & plans* (paiement en échec, quota mensuel épuisé) sans relever la limite de dépense ; utiliser un runner auto-hébergé (Linux avec Docker pour le service PostgreSQL) ; rendre le dépôt public, seulement après traitement des secrets et de l'historique.
