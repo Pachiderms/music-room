@@ -3,11 +3,11 @@ services:
     image: postgres:16-alpine
     container_name: music_room_db
     environment:
-      POSTGRES_USER: root
-      POSTGRES_PASSWORD: password123
-      POSTGRES_DB: musicroom
+      POSTGRES_USER: "${POSTGRES_USER:?définir POSTGRES_USER dans .env (voir .env.example)}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env (voir .env.example)}"
+      POSTGRES_DB: "${POSTGRES_DB:?définir POSTGRES_DB dans .env (voir .env.example)}"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
 
@@ -19,10 +19,10 @@ services:
     ports:
       - "3000:3000"
     environment:
-      DATABASE_URL: "postgresql://root:password123@postgres:5432/musicroom?schema=public"
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public"
       PORT: 3000
 
-      JWT_SECRET: "${JWT_SECRET}"
+      JWT_SECRET: "${JWT_SECRET:?définir JWT_SECRET dans .env (voir .env.example)}"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID}"
 
       SMTP_HOST: "mailpit"
@@ -36,8 +36,8 @@ services:
     image: axllent/mailpit
     container_name: music_room_mailpit
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
 volumes:
-  pgdata:
+  pgdata:

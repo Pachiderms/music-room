@@ -75,8 +75,8 @@ jobs:
       - run: npm run build
       - name: Tests avec couverture
         run: npm test -- --experimental-test-coverage
-      - name: Audit des dépendances (informatif jusqu'à l'étape 2)
-        run: npm audit || echo "::warning::npm audit signale des vulnérabilités dans le backend"
+      - name: Audit des dépendances (bloquant)
+        run: npm audit
 
   mobile:
     name: Mobile (typage)
@@ -96,6 +96,8 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
+      - name: Audit des dépendances (bloquant)
+        run: npm audit
 
   docker:
     name: Backend (build de l'image Docker)

@@ -13,6 +13,17 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Le seed efface les données : refusé en production.');
+  }
+
+  const seedPassword = process.env.SEED_PASSWORD;
+  if (!seedPassword || seedPassword.length < 12) {
+    throw new Error(
+      'SEED_PASSWORD (12 caractères minimum) doit être défini dans backend/.env.',
+    );
+  }
+
   await prisma.playlistItem.deleteMany();
   await prisma.musicTrack.deleteMany();
   await prisma.playlist.deleteMany();
@@ -26,7 +37,7 @@ async function main() {
   await prisma.user.deleteMany();
 
   // Création du mot de passe haché
-  const passwordHash = await bcrypt.hash('superpassword123', 10);
+  const passwordHash = await bcrypt.hash(seedPassword, 10);
 
   // Création des deux utilisateurs de test
   const user1 = await prisma.user.create({

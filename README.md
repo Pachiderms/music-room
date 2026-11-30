@@ -176,15 +176,15 @@ Les permissions ont également été testées manuellement avec plusieurs compte
 
 ### 1. Variables d'environnement
 
-Créer les fichiers locaux :
+Créer les fichiers locaux avec des secrets aléatoires (`make install`, `make dev`, `make test` et `make all` le font déjà) :
 
 ```bash
-cp .env.example .env
-cp backend/.env.example backend/.env
-cp mobile/.env.example mobile/.env
+make env
 ```
 
-Les vrais `.env` ne doivent pas être commit.
+`.env`, `backend/.env` et `mobile/.env` sont créés à partir des `.env.example`, sans écraser un fichier existant. Les vrais `.env` ne doivent jamais être commités : seuls les `.env.example`, à valeurs factices, sont versionnés.
+
+> Si vous aviez une base créée avec l'ancien `docker-compose.yml` (utilisateur `root`), lancez `make clean` une fois : le mot de passe de la base est désormais généré et ne s'applique qu'à un volume neuf.
 
 ---
 

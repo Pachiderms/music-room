@@ -1,32 +1,36 @@
 COMPOSE = docker compose
 
 # Lance tout le projet
-all:
+all: env
 	$(COMPOSE) up -d postgres mailpit
 	cd backend && npx prisma migrate deploy
 	$(COMPOSE) up -d --build backend
 	cd mobile && npm run web
 
+# Crée les .env avec des secrets générés (sans écraser l'existant)
+env:
+	bash scripts/init-env.sh
+
 # Première installation
-install:
+install: env
 	cd backend && npm install
 	cd mobile && npm install
 	cd backend && npx prisma generate
 
 # Quand schema.prisma change
-migrate:
+migrate: env
 	$(COMPOSE) up -d postgres
 	cd backend && npx prisma migrate dev
 
 # Lance en mode dev
-dev:
+dev: env
 	$(COMPOSE) up -d postgres mailpit
 	cd backend && npx prisma migrate dev
 	cd backend && npx prisma db seed
 	cd backend && npm run dev
 
 # Tests backend
-test:
+test: env
 	$(COMPOSE) up -d postgres
 	cd backend && npx prisma migrate deploy
 	cd backend && npm test
@@ -49,4 +53,4 @@ fclean:
 # Repart complètement de zéro
 re: fclean install all
 
-.PHONY: all install migrate dev test down clean fclean re
+.PHONY: env all install migrate dev test down clean fclean re

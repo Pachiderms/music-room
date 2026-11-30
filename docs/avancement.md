@@ -11,9 +11,9 @@ Légende : ✅ présent · 🟡 partiel · ❌ absent
 | Vérification | Résultat |
 | --- | --- |
 | `npm run build` (backend) | ✅ |
-| `npm test` (backend) | ✅ 21 tests, 21 réussis |
+| `npm test` (backend) | ✅ 65 tests, 65 réussis (étape 2) |
 | `npx tsc --noEmit` (mobile) | ✅ |
-| `npm audit` (backend) | ❌ 10 vulnérabilités (1 critique, 8 hautes, 1 modérée), dont `nodemailer` et `prisma` en dépendances directes |
+| `npm audit` (backend et mobile) | ✅ 0 vulnérabilité (étape 2 ; avant : 10 côté backend dont 1 critique, 19 côté mobile) |
 
 Conditions : Node 22, PostgreSQL 16 local. Les binaires Prisma n'étant pas téléchargeables dans cet environnement, les migrations SQL ont été appliquées avec `psql` : `prisma migrate deploy` n'a pas été vérifié.
 
@@ -69,7 +69,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Force brute, vol de session (V.6) | ❌ | Pas de limitation de débit ni de révocation de session. |
 | Logs des actions mobiles (V.6) | ❌ | Plateforme, appareil et version non transmis. |
 | Montée en charge (V.7) | ❌ | Aucune mesure. |
-| Tests par couche, CI (V.8) | 🟡 | Tests de services et de modèles ; rien sur l'API HTTP, Socket.IO ou le mobile ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
+| Tests par couche, CI (V.8) | 🟡 | Tests de services, de modèles, du middleware JWT et de l'authentification Socket.IO ; rien sur les routes HTTP ni le mobile ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
 | Secrets hors du dépôt (V.8) | 🟡 | Voir ci-dessous. |
 | Installation depuis un clone (IV.1) | 🟡 | `Makefile` présent ; non rejoué de bout en bout. |
 
@@ -77,10 +77,9 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 
 ### Secrets et dépôt (priorité haute)
 
-- `docker-compose.yml` contient le mot de passe PostgreSQL en clair ; `backend/.env.example` reprend la même valeur.
-- `backend/prisma/seed.ts` contient un mot de passe de compte de test en clair.
+- **Incident à clore** : le mot de passe PostgreSQL de développement (`docker-compose.yml`, `.env.example`) et le mot de passe du seed ont été commités, et restent dans l'historique. Ils sont remplacés depuis l'étape 2 (secrets générés par `make env`, seed lu dans `backend/.env`), mais **les anciennes valeurs sont à considérer comme compromises** : ne jamais les réutiliser, et recréer toute base qui les utilisait (`make clean`).
 - Un ancien `backend/.env` (seule variable relevée : `DATABASE_URL`, valeur de développement) a été retiré de l'historique des branches à l'étape 1 bis. GitHub peut encore servir les anciens commits (voir cette étape).
-- `project_dump.txt` (copie du code, environ 130 Ko) est versionné ; il est périmé et risque d'embarquer un secret à une prochaine régénération.
+- `project_dump.txt` a été retiré du suivi à l'étape 2 et est ignoré par git (l'ancien fichier reste dans l'historique ; aucun secret n'y a été relevé).
 - `app.json` contient un identifiant client OAuth Google (schéma d'URL iOS). Ce type d'identifiant est embarqué dans l'application et n'est pas un secret, mais à pouvoir justifier en soutenance.
 
 ### Sécurité de l'API
@@ -90,8 +89,6 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 - CORS accepte toute origine, avec `credentials`.
 - JWT d'une heure, non révocable (même après reset du mot de passe), stocké dans `AsyncStorage`.
 - Un membre retiré reste dans la room Socket.IO et continue de recevoir les événements.
-- Les ports PostgreSQL et Mailpit sont publiés sur toutes les interfaces.
-- Dépendances vulnérables (voir `npm audit`).
 
 ### Fonctionnel et qualité
 
@@ -109,7 +106,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | 0 ✅ | Documentation de travail | `CLAUDE.md`, `docs/avancement.md` |
 | 1 ✅ | CI (PR #12 mergée, non exécutée sur GitHub : quota épuisé) | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
 | 1 bis ✅ | Nettoyage de l'historique | Retrait de `node_modules`, du client généré et de l'ancien `.env` |
-| 2 | Secrets et hygiène | Variables dans `.env`, mot de passe du seed, `project_dump.txt`, base de test dédiée, dépendances |
+| 2 🟡 | Secrets et hygiène | Fait : secrets hors du dépôt, seed, `project_dump.txt`, dépendances, tests manquants. Reste : base de test dédiée |
 | 3 | Durcissement de l'API | Validation des entrées, fuites de données, limitation de débit, sessions, CORS |
 | 4 | Logs | Plateforme, appareil, version sur chaque action |
 | 5 | Documentation API | OpenAPI / Swagger |
@@ -156,6 +153,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | CI, détecteur de secrets et ses tests | Claude | PR #12 mergée |
 | 2026-11-30 | Réécriture de l'historique | Claude | Validée avant le push forcé |
 | 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | PR #14 mergée |
+| 2026-11-30 | Étape 2 : secrets, dépendances, 44 tests, détecteur renforcé | Claude | À faire |
 
 ## Journal des étapes
 
@@ -198,12 +196,12 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | Classement par votes inversé | tests |
 | Doublons de morceaux autorisés | build et tests |
 | Erreur de type backend | build |
-| Ancien vote non retiré lors d'un changement de vote | ❌ aucune |
-| JWT REST décodé sans vérification de signature | ❌ aucune |
-| Room Socket.IO supplémentaire rejointe indûment | ❌ aucune |
-| Gestion des membres ouverte aux non-propriétaires | ❌ aucune |
-| Reset de mot de passe avec token expiré | ❌ aucune |
-| Contrainte unique `(itemId, userId)` supprimée en base | ❌ aucune |
+| Ancien vote non retiré lors d'un changement de vote | ✅ `vote_integrity.ts` (étape 2) |
+| JWT REST décodé sans vérification de signature | ✅ `auth_middleware.ts` (étape 2) |
+| Room Socket.IO supplémentaire rejointe indûment | ✅ `socket_auth.ts` (étape 2) |
+| Gestion des membres ouverte aux non-propriétaires | ✅ `playlist_members.ts` (étape 2) |
+| Reset de mot de passe avec token expiré | ✅ `user_tokens.ts` (étape 2) |
+| Contrainte unique `(itemId, userId)` supprimée en base | ✅ `vote_integrity.ts` (étape 2, test du catalogue `pg_indexes`) |
 
 Une erreur de type volontaire côté mobile est aussi détectée par `tsc`.
 
@@ -245,3 +243,29 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **Tests en local** (la CI GitHub reste bloquée par la facturation) : toutes les étapes rejouées avec une base PostgreSQL 16 jetable : secrets, migrations, build, 21/21 tests, typage mobile, build Docker, contrôle de dérive sans différence.
 
 **Mutation** : ajout d'un modèle à `schema.prisma` sans migration → `prisma migrate diff --exit-code` échoue (code 2), détecté par le nouveau contrôle. Schéma restauré, non commité.
+
+### Étape 2 : secrets, dépendances et tests manquants (2026-11-30)
+
+**Pourquoi** : le sujet fait échouer le projet si des identifiants sont publics ; 6 mutations de l'étape 1 survivaient ; `npm audit` signalait une vulnérabilité critique.
+
+**Ce qui change** :
+
+- **Secrets** : `docker-compose.yml` ne contient plus de mot de passe (variables `${...}` obligatoires, échec explicite si absentes) ; les `.env.example` n'ont que des valeurs factices. `make env` (`scripts/init-env.sh`) génère `.env`, `backend/.env` et `mobile/.env` avec des secrets aléatoires, sans jamais écraser ni afficher. Le seed lit `SEED_PASSWORD` (12 caractères minimum) et refuse de tourner en production. `project_dump.txt` est retiré du suivi. PostgreSQL et Mailpit n'écoutent plus que sur `127.0.0.1`.
+- **Détecteur** (`scripts/check-secrets.sh`) : mots de passe littéraux dans les YAML, identifiants dans les URL, valeurs non factices dans les `.env.example`, hashs bcrypt. Il détecte les anciens écarts (vérifié sur `main` avant cette étape).
+- **Tests ajoutés** (44) : `auth_middleware.ts`, `socket_auth.ts`, `user_tokens.ts`, `playlist_members.ts`, `vote_integrity.ts`.
+- **Dépendances** : `npm audit fix`, plus des `overrides` : `effect` (backend, fixé en dur par Prisma), `minimatch`, `zod` et `glob` (mobile, outillage Expo). 0 vulnérabilité des deux côtés. La CI échoue désormais sur `npm audit`.
+
+**Alternatives écartées** : `npm audit fix --force` (rétrograde Prisma en 6 et Expo en 52) ; gitleaks (dépendance externe, option restante).
+
+**Limites** :
+
+- Les `overrides` forcent des versions majeures différentes de celles prévues par Expo (`zod` 4, `glob` 15) : `tsc` et `expo export --platform web` passent, mais **Android et iOS ne sont pas vérifiés**.
+- Le détecteur n'analyse toujours pas l'historique git.
+- Les anciennes valeurs commitées restent dans l'historique (voir « Incident à clore »).
+- Utilisateurs existants : une base créée avec l'ancien `docker-compose.yml` doit être recréée (`make clean`).
+- Les tests Socket.IO et de jetons attendent des délais courts (300 ms) : possibles lenteurs, pas de test de charge.
+- Reste ouvert : base de test dédiée (les tests effacent toujours la base de `backend/.env`).
+
+**Tests en local** (CI GitHub bloquée, jugée équivalente) : base PostgreSQL 16 jetable ; secrets (detecteur : 26 cas, dépôt propre), migrations, dérive du schéma, build, 65/65 tests, `tsc` mobile, `npm audit` des deux côtés, build Docker. `make env` testé dans un clone neuf (fichiers en `600`, aucune valeur affichée) ; compose refuse de démarrer sans `.env` ; seed refusé en production ou avec un mot de passe court.
+
+**Mutations** : les 6 mutations survivantes de l'étape 1 sont rejouées et détectées (vote ancien non retiré : 3 échecs ; JWT sans signature : 5 ; vérification de lecture Socket.IO retirée : 1 ; propriétaire non exigé pour les membres : 2 ; expiration du reset retirée : 1 ; index unique supprimé : 1). Détecteur de secrets : 4 mutations (YAML aveugle, URL toujours acceptée, `.env.example` non vérifié, motif bcrypt cassé), 4 détectées. Toutes annulées.

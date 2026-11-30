@@ -28,7 +28,7 @@ Des écarts à cette règle existent déjà dans le dépôt : voir `docs/avancem
    - tests de sécurité ;
    - tests de mutation : casser volontairement le code, vérifier que les tests échouent, puis restaurer. Noter dans la PR la mutation et le test qui l'a détectée. Ne jamais commiter une mutation.
 5. **Mettre à jour `docs/avancement.md`** à la fin de l'étape, **dans la même PR** que le code.
-6. **Avant tout merge, les tests CI doivent passer**, sauf mention contraire explicite de l'utilisateur. Tant que la CI n'existe pas, le dire dans la PR et fournir les résultats des tests lancés en local.
+6. **Avant tout merge, les tests CI doivent passer**, sauf mention contraire explicite de l'utilisateur. Si la CI n'existe pas ou si ses tests échouent (y compris quand les jobs ne démarrent pas, par exemple compte GitHub bloqué), **lancer les mêmes vérifications en local**, le dire dans la PR et y fournir les résultats.
 
 ## Contraintes
 
