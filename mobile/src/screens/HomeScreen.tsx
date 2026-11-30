@@ -14,6 +14,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../App";
 import { API_BASE_URL } from "../config";
+import { apiFetch } from "../api";
 
 type HomeScreenProps = NativeStackScreenProps<RootStackParamList, "Home">;
 
@@ -68,7 +69,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       const token = await AsyncStorage.getItem("authToken");
       const trackInfo = `${encodeURIComponent(trackTitle)}+${encodeURIComponent(trackArtist)}`;
 
-      const searchResponse = await fetch(
+      const searchResponse = await apiFetch(
         `${API_BASE_URL}/tracks/search?q=${trackInfo}`,
         {
           method: "GET",
@@ -101,7 +102,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     setSelectedTrack(track);
     try {
       const token = await AsyncStorage.getItem("authToken");
-      const response = await fetch(`${API_BASE_URL}/users/playlists`, {
+      const response = await apiFetch(`${API_BASE_URL}/users/playlists`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -133,7 +134,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     try {
       const token = await AsyncStorage.getItem("authToken");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/playlists/${playlistId}/items`,
         {
           method: "POST",

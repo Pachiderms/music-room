@@ -7,7 +7,7 @@
     "dev": "tsx watch --env-file=.env src/index.ts",
     "build": "tsc",
     "start": "node --env-file=.env dist/index.js",
-    "test": "node --env-file=.env --import tsx --test --test-concurrency=1 test/*.ts"
+    "test": "NODE_ENV=test node --env-file=.env --import tsx --test --test-concurrency=1 test/*.ts"
   },
   "keywords": [],
   "author": "",

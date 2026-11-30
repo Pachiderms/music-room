@@ -4,6 +4,7 @@ import helmet from 'helmet';
 
 import { isOriginAllowed, trustProxy } from './config';
 import { limits } from './rateLimit';
+import { requestLogger } from './requestLogger';
 import authRoutes from './routes/authRoutes';
 import trackRoutes from './routes/trackRoutes';
 import playlistRoutes from './routes/playlistRoutes';
@@ -14,6 +15,9 @@ export function createApp() {
 
   // Nombre de proxys de confiance : conditionne req.ip, donc la limitation de débit.
   app.set('trust proxy', trustProxy());
+
+  // En premier : journalise aussi les requêtes refusées (limite de débit, CORS, 404...).
+  app.use(requestLogger);
 
   app.use(helmet());
   app.use(
