@@ -153,9 +153,9 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | Réécriture de l'historique | Claude | Validée avant le push forcé |
 | 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | PR #14 mergée |
 | 2026-11-30 | Étape 2 : secrets, dépendances, 44 tests, détecteur renforcé | Claude | PR #16 mergée |
-| 2026-11-30 | Étape 3 : durcissement de l'API (validation, débit, sessions, CORS) | Claude | PR #17, relecture en cours |
-| 2026-11-30 | Étape 3 bis : déconnexion mobile | Claude | PR #18, relecture en cours |
-| 2026-11-30 | Étape 4 : journal des actions (plateforme, appareil, version) | Claude | À faire |
+| 2026-11-30 | Étape 3 : durcissement de l'API (validation, débit, sessions, CORS) | Claude | PR #17 mergée |
+| 2026-11-30 | Étape 3 bis : déconnexion mobile | Claude | PR #18 mergée (dans #17) |
+| 2026-11-30 | Étape 4 : journal des actions (plateforme, appareil, version) | Claude | PR #19 mergée (dans #17) |
 
 ## Journal des étapes
 
