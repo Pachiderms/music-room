@@ -70,8 +70,11 @@ jobs:
       - run: npx prisma generate
       - name: Appliquer les migrations sur une base vide
         run: npx prisma migrate deploy
+      - name: Vérifier que le schéma Prisma n'a pas de dérive (migration manquante)
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - run: npm run build
-      - run: npm test
+      - name: Tests avec couverture
+        run: npm test -- --experimental-test-coverage
       - name: Audit des dépendances (informatif jusqu'à l'étape 2)
         run: npm audit || echo "::warning::npm audit signale des vulnérabilités dans le backend"
 
@@ -93,3 +96,14 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
+
+  docker:
+    name: Backend (build de l'image Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Construire l'image (sans la publier)
+        run: docker build -t music-room-backend:ci backend

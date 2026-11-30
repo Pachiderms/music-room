@@ -155,6 +155,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | Rédaction de `CLAUDE.md` et de ce document | Claude | PR #11 mergée |
 | 2026-11-30 | CI, détecteur de secrets et ses tests | Claude | PR #12 mergée |
 | 2026-11-30 | Réécriture de l'historique | Claude | Validée avant le push forcé |
+| 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | PR #14 mergée |
 
 ## Journal des étapes
 
@@ -229,3 +230,18 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **À faire par chaque collaborateur** : recloner. Ne pas merger ni pousser depuis un ancien clone, ce qui réintroduirait les anciens fichiers. Un travail non poussé se reporte par `git cherry-pick` ou `git format-patch` sur un clone neuf.
 
 **Limite** : GitHub conserve les anciens commits référencés par les anciennes pull requests, et la taille affichée du dépôt (environ 84 Mo) n'a pas encore baissé. Seul le support GitHub peut les purger.
+
+### Étape 1 ter : améliorations de la CI (2026-11-30)
+
+**Pourquoi** : la CI n'attrapait ni une migration oubliée après un changement de `schema.prisma`, ni une image Docker cassée (`make all` en dépend), et n'affichait pas la couverture.
+
+**Ce qui change** (`.github/workflows/ci.yml` uniquement) :
+
+- Job backend : `prisma migrate diff --exit-code` après les migrations ; tests lancés avec `--experimental-test-coverage` (affichage, sans seuil bloquant).
+- Nouveau job *Docker* : `docker build` de l'image backend, sans publication.
+
+**Alternatives écartées** : seuil de couverture bloquant (peu de tests aujourd'hui, il ne mesurerait rien d'utile) ; lint (aucun linter configuré dans le projet).
+
+**Tests en local** (la CI GitHub reste bloquée par la facturation) : toutes les étapes rejouées avec une base PostgreSQL 16 jetable : secrets, migrations, build, 21/21 tests, typage mobile, build Docker, contrôle de dérive sans différence.
+
+**Mutation** : ajout d'un modèle à `schema.prisma` sans migration → `prisma migrate diff --exit-code` échoue (code 2), détecté par le nouveau contrôle. Schéma restauré, non commité.
