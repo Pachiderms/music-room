@@ -1,6 +1,6 @@
 # Avancement : Music Room
 
-Dernière mise à jour : 2026-11-30. Base analysée : `main` au commit `610794e` (PR #11 mergée). Le code applicatif est celui de `0aa8d74`.
+Dernière mise à jour : 2026-11-30. Base : `main` au commit `8e9ab4f` ou ultérieur (historique réécrit). Le code applicatif analysé est celui de `8363012`.
 
 Sources : `README.md`, sujet « Music Room » v6, lecture du code. Les constats viennent d'une lecture statique, sauf mention d'une vérification exécutée.
 
@@ -79,7 +79,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 
 - `docker-compose.yml` contient le mot de passe PostgreSQL en clair ; `backend/.env.example` reprend la même valeur.
 - `backend/prisma/seed.ts` contient un mot de passe de compte de test en clair.
-- Un `backend/.env` a été commité (`b6f17dd`) puis supprimé (`fc099a4`). Il reste dans l'historique ; la seule variable relevée est `DATABASE_URL`, avec une valeur de développement.
+- Un ancien `backend/.env` (seule variable relevée : `DATABASE_URL`, valeur de développement) a été retiré de l'historique des branches à l'étape 1 bis. GitHub peut encore servir les anciens commits (voir cette étape).
 - `project_dump.txt` (copie du code, environ 130 Ko) est versionné ; il est périmé et risque d'embarquer un secret à une prochaine régénération.
 - `app.json` contient un identifiant client OAuth Google (schéma d'URL iOS). Ce type d'identifiant est embarqué dans l'application et n'est pas un secret, mais à pouvoir justifier en soutenance.
 
@@ -107,7 +107,8 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | # | Étape | Contenu |
 | --- | --- | --- |
 | 0 ✅ | Documentation de travail | `CLAUDE.md`, `docs/avancement.md` |
-| 1 🟡 | CI (bloquée : compte GitHub) | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
+| 1 ✅ | CI (PR #12 mergée, non exécutée sur GitHub : quota épuisé) | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
+| 1 bis ✅ | Nettoyage de l'historique | Retrait de `node_modules`, du client généré et de l'ancien `.env` |
 | 2 | Secrets et hygiène | Variables dans `.env`, mot de passe du seed, `project_dump.txt`, base de test dédiée, dépendances |
 | 3 | Durcissement de l'API | Validation des entrées, fuites de données, limitation de débit, sessions, CORS |
 | 4 | Logs | Plateforme, appareil, version sur chaque action |
@@ -132,6 +133,8 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | 2026-11-30 | CI sur GitHub Actions, avec les mêmes commandes qu'en local | Intégrée au dépôt, sans service supplémentaire |
 | 2026-11-30 | Détection de secrets par un script du dépôt (`scripts/check-secrets.sh`) | Aucune dépendance, 0 €, testable. Moins complet qu'un outil dédié (gitleaks), qui reste une option |
 | 2026-11-30 | `npm audit` informatif dans la CI | Il échouerait aujourd'hui ; à rendre bloquant à l'étape 2 |
+| 2026-11-30 | Quota GitHub Actions épuisé : tests lancés en local (WSL et Docker) avant chaque merge | Coût de 0 € |
+| 2026-11-30 | Historique réécrit et poussé de force, y compris sur `main` | Exception validée à la règle « pas de commit direct » : clone trop lourd |
 
 Choix déjà en place dans le code (justification à rédiger pour la soutenance) : Node.js / TypeScript / Express, PostgreSQL / Prisma, Socket.IO, React Native / Expo, API REST en JSON, Deezer, Mailpit en développement.
 
@@ -141,7 +144,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 - Plateforme mobile de référence : le sujet n'en exige qu'une. Android évite les frais d'un compte développeur Apple pour la distribution.
 - Hébergement à 0 € (machine locale ou offre gratuite), à choisir avant les tests de charge.
 - Socket.IO sur plusieurs instances : adaptateur (par exemple Redis auto-hébergé).
-- Réécrire ou non l'historique git pour en retirer l'ancien `backend/.env`.
+- Demander ou non au support GitHub de purger les anciens commits encore accessibles.
 - Protection de `main` : sur un compte GitHub gratuit, la protection de branche n'est pas disponible pour les dépôts privés (à vérifier dans les réglages). À défaut, la règle repose sur la discipline.
 - CI : surveiller le quota de minutes GitHub Actions des dépôts privés et laisser la limite de dépense à 0.
 
@@ -150,8 +153,9 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | Date | Contenu | Outil | Relecture humaine |
 | --- | --- | --- | --- |
 | 2026-11-30 | Rédaction de `CLAUDE.md` et de ce document | Claude | PR #11 mergée |
-| 2026-11-30 | CI, détecteur de secrets et ses tests | Claude | À faire |
-| 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | À faire |
+| 2026-11-30 | CI, détecteur de secrets et ses tests | Claude | PR #12 mergée |
+| 2026-11-30 | Réécriture de l'historique | Claude | Validée avant le push forcé |
+| 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | PR #14 mergée |
 
 ## Journal des étapes
 
@@ -209,7 +213,25 @@ Une erreur de type volontaire côté mobile est aussi détectée par `tsc`.
 
 Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & plans* (paiement en échec, quota mensuel épuisé) sans relever la limite de dépense ; utiliser un runner auto-hébergé (Linux avec Docker pour le service PostgreSQL) ; rendre le dépôt public, seulement après traitement des secrets et de l'historique.
 
-### Étape 1 bis : améliorations de la CI (2026-11-30)
+### Étape 1 bis : nettoyage de l'historique (2026-11-30)
+
+**Pourquoi** : `backend/node_modules` avait été commité puis retiré ; il représentait environ 97 % des 83 Mo de contenu à cloner.
+
+**Ce qui change** : `git filter-repo` a retiré `backend/node_modules`, `backend/generated` et `backend/.env` des branches `main`, `ci/github-actions` et `docs/claude-md-avancement`. Tous les identifiants de commits ont changé ; un commit devenu vide a disparu.
+
+**Vérifications** :
+
+- Fichiers de tête identiques avant et après sur les trois branches.
+- Aucun des chemins retirés dans l'historique cloné ; `git fsck` sans erreur.
+- Clone complet neuf depuis GitHub : environ 0,5 Mo.
+- Sur ce clone : détecteur de secrets et ses tests OK, build backend OK, 21/21 tests, typage mobile OK (migrations appliquées avec `psql`).
+- Pas de test de mutation : aucun code modifié.
+
+**À faire par chaque collaborateur** : recloner. Ne pas merger ni pousser depuis un ancien clone, ce qui réintroduirait les anciens fichiers. Un travail non poussé se reporte par `git cherry-pick` ou `git format-patch` sur un clone neuf.
+
+**Limite** : GitHub conserve les anciens commits référencés par les anciennes pull requests, et la taille affichée du dépôt (environ 84 Mo) n'a pas encore baissé. Seul le support GitHub peut les purger.
+
+### Étape 1 ter : améliorations de la CI (2026-11-30)
 
 **Pourquoi** : la CI n'attrapait ni une migration oubliée après un changement de `schema.prisma`, ni une image Docker cassée (`make all` en dépend), et n'affichait pas la couverture.
 
