@@ -22,7 +22,7 @@ Des écarts à cette règle existent déjà dans le dépôt : voir `docs/avancem
 
 1. **Avant chaque étape** : `git checkout main && git pull`, puis lire `docs/avancement.md`.
 2. **Une étape = une branche + une pull request vers `main`.** Aucun commit direct sur `main`.
-3. **Expliquer l'étape** dans la PR : pourquoi ce choix (et les alternatives écartées), ce qui change.
+3. **Expliquer l'étape** dans la PR : pourquoi ce choix (et les alternatives écartées), ce qui change. **Toute PR a toujours une description explicative**, jamais vide ni réduite au titre.
 4. **Tester l'étape** :
    - tests fonctionnels ;
    - tests de sécurité ;
