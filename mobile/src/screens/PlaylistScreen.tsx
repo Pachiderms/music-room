@@ -13,6 +13,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { io } from "socket.io-client";
 import { API_URL, API_BASE_URL } from "../config";
+import { apiFetch, getClientInfo } from "../api";
 import { RootStackParamList } from "../../App";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Playlist">;
@@ -89,6 +90,8 @@ export function PlaylistScreen({ route }: Props) {
 
     socket.auth = {
       token,
+      // Identification du client pour le journal serveur.
+      client: getClientInfo(),
     };
 
     socket.connect();
@@ -102,7 +105,7 @@ export function PlaylistScreen({ route }: Props) {
     const fetchPlaylistDetails = async () => {
       try {
         const token = await AsyncStorage.getItem("authToken");
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/playlists/${playlistId}`,
           {
             headers: {
@@ -244,7 +247,7 @@ export function PlaylistScreen({ route }: Props) {
       const token = await AsyncStorage.getItem("authToken");
       const trackInfo = `${encodeURIComponent(trackTitle)}+${encodeURIComponent(trackArtist)}`;
 
-      const searchResponse = await fetch(
+      const searchResponse = await apiFetch(
         `${API_BASE_URL}/tracks/search?q=${trackInfo}`,
         {
           method: "GET",
@@ -275,7 +278,7 @@ export function PlaylistScreen({ route }: Props) {
     try {
       const token = await AsyncStorage.getItem("authToken");
 
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/playlists/${playlistId}/items`,
         {
           method: "POST",
@@ -312,7 +315,7 @@ export function PlaylistScreen({ route }: Props) {
   const handleVote = async (itemId: string) => {
     try {
       const token = await AsyncStorage.getItem("authToken");
-      await fetch(
+      await apiFetch(
         `${API_BASE_URL}/playlists/${playlistId}/items/${itemId}/vote`,
         {
           method: "POST",
@@ -336,7 +339,7 @@ export function PlaylistScreen({ route }: Props) {
       try {
         const token = await AsyncStorage.getItem("authToken");
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/playlists/${playlistId}/members`,
           {
             headers: {
@@ -370,7 +373,7 @@ export function PlaylistScreen({ route }: Props) {
       try {
         const token = await AsyncStorage.getItem("authToken");
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/playlists/${playlistId}/members`,
           {
             method: "POST",
@@ -407,7 +410,7 @@ export function PlaylistScreen({ route }: Props) {
       try {
         const token = await AsyncStorage.getItem("authToken");
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/playlists/${playlistId}/members/${memberUserId}`,
           {
             method: "DELETE",

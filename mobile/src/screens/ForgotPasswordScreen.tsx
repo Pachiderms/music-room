@@ -3,6 +3,7 @@ import { Button, StyleSheet, Text, TextInput, View } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../App";
 import { API_BASE_URL } from "../config";
+import { apiFetch } from "../api";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ForgotPassword">;
 
@@ -17,7 +18,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+      const response = await apiFetch(`${API_BASE_URL}/auth/forgot-password`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -81,4 +82,4 @@ const styles = StyleSheet.create({
   message: {
     color: "#fff",
   },
-});
+});

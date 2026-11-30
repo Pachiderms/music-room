@@ -15,6 +15,7 @@ import * as Clipboard from "expo-clipboard";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../App";
 import { API_BASE_URL } from "../config";
+import { apiFetch } from "../api";
 import { logout } from "../session";
 
 interface Playlist {
@@ -35,7 +36,7 @@ export const UserScreen = ({ navigation }: UserScreenProps) => {
   const fetchPlaylists = async () => {
     try {
       const token = (await AsyncStorage.getItem("authToken"));
-      const response = await fetch(`${API_BASE_URL}/users/playlists`, {
+      const response = await apiFetch(`${API_BASE_URL}/users/playlists`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
@@ -63,7 +64,7 @@ export const UserScreen = ({ navigation }: UserScreenProps) => {
     setCreating(true);
     try {
       const token = (await AsyncStorage.getItem("authToken"));
-      const response = await fetch(`${API_BASE_URL}/users/playlists`, {
+      const response = await apiFetch(`${API_BASE_URL}/users/playlists`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -111,7 +112,7 @@ export const UserScreen = ({ navigation }: UserScreenProps) => {
     // Révoque la session côté serveur puis efface le jeton local.
     await logout({
       storage: AsyncStorage,
-      fetchFn: fetch,
+      fetchFn: apiFetch,
       apiBaseUrl: API_BASE_URL,
     });
 

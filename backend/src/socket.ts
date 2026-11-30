@@ -2,6 +2,7 @@ import { Server as HTTPServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import { verifyToken } from './authMiddleware';
 import { isOriginAllowed } from './config';
+import { clientFromObject, logAction } from './logger';
 
 import { PlaylistService } from './services/playlistService';
 
@@ -24,7 +25,11 @@ export const initSocket = (httpServer: HTTPServer): Server => {
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
 
+    const client = clientFromObject(socket.handshake.auth?.client);
+    const base = { type: 'socket', ip: socket.handshake.address, client };
+
     if (typeof token !== 'string' || !token) {
+      logAction({ ...base, level: 'warn', event: 'auth_failed', reason: 'missing_token' });
       return next(new Error('Authentication required'));
     }
 
@@ -32,20 +37,35 @@ export const initSocket = (httpServer: HTTPServer): Server => {
       // Même contrôle que l'API REST : signature, expiration et session non révoquée.
       const { userId } = await verifyToken(token, process.env.JWT_SECRET);
       socket.data.userId = userId;
+      socket.data.client = client;
+      socket.data.ip = socket.handshake.address;
       next();
     } catch (error) {
+      logAction({ ...base, level: 'warn', event: 'auth_failed', reason: 'invalid_token' });
       return next(new Error('Invalid token'));
     }
   });
 
   io.on('connection', (socket: Socket) => {
-    console.log(`Client connecté : ${socket.id}`);
+    const log = (event: string, extra: Record<string, unknown> = {}, level = 'info') =>
+      logAction({
+        type: 'socket',
+        level,
+        event,
+        userId: socket.data.userId,
+        ip: socket.data.ip,
+        client: socket.data.client,
+        ...extra,
+      });
+
+    log('connect');
 
     socket.on(
       'join_playlist',
       async (playlistId: unknown) => {
         try {
           if (!isUuid(playlistId)) {
+            log('join_playlist', { granted: false, reason: 'invalid_id' }, 'warn');
             socket.emit('playlist_error', { error: 'Identifiant invalide.' });
             return;
           }
@@ -64,6 +84,7 @@ export const initSocket = (httpServer: HTTPServer): Server => {
               access.role,
             )
           ) {
+            log('join_playlist', { playlistId, granted: false, reason: 'forbidden' }, 'warn');
             socket.emit('playlist_error', {
               error: 'Accès interdit.',
             });
@@ -72,11 +93,9 @@ export const initSocket = (httpServer: HTTPServer): Server => {
           }
 
           socket.join(`playlist:${playlistId}`);
-
-          console.log(
-            `Client ${socket.id} a rejoint la playlist ${playlistId}`,
-          );
+          log('join_playlist', { playlistId, granted: true });
         } catch (error) {
+          log('join_playlist', { playlistId, granted: false, reason: 'error' }, 'warn');
           socket.emit('playlist_error', {
             error: 'Impossible de rejoindre cette playlist.',
           });
@@ -85,11 +104,14 @@ export const initSocket = (httpServer: HTTPServer): Server => {
     );
 
     socket.on('leave_playlist', (playlistId: unknown) => {
-      if (isUuid(playlistId)) socket.leave(`playlist:${playlistId}`);
+      if (isUuid(playlistId)) {
+        socket.leave(`playlist:${playlistId}`);
+        log('leave_playlist', { playlistId });
+      }
     });
 
     socket.on('disconnect', () => {
-      console.log(`Client déconnecté : ${socket.id}`);
+      log('disconnect');
     });
   });
 
