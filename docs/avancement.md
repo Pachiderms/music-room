@@ -151,6 +151,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | --- | --- | --- | --- |
 | 2026-11-30 | Rédaction de `CLAUDE.md` et de ce document | Claude | PR #11 mergée |
 | 2026-11-30 | CI, détecteur de secrets et ses tests | Claude | À faire |
+| 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | À faire |
 
 ## Journal des étapes
 
@@ -207,3 +208,18 @@ Une erreur de type volontaire côté mobile est aussi détectée par `tsc`.
 **Résultat sur GitHub (PR #12)** : ❌ les trois jobs ne démarrent pas. GitHub indique un paiement du compte en échec ou une limite de dépense à augmenter. Aucune étape n'a été exécutée : **le workflow n'est donc pas encore validé sur GitHub**.
 
 Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & plans* (paiement en échec, quota mensuel épuisé) sans relever la limite de dépense ; utiliser un runner auto-hébergé (Linux avec Docker pour le service PostgreSQL) ; rendre le dépôt public, seulement après traitement des secrets et de l'historique.
+
+### Étape 1 bis : améliorations de la CI (2026-11-30)
+
+**Pourquoi** : la CI n'attrapait ni une migration oubliée après un changement de `schema.prisma`, ni une image Docker cassée (`make all` en dépend), et n'affichait pas la couverture.
+
+**Ce qui change** (`.github/workflows/ci.yml` uniquement) :
+
+- Job backend : `prisma migrate diff --exit-code` après les migrations ; tests lancés avec `--experimental-test-coverage` (affichage, sans seuil bloquant).
+- Nouveau job *Docker* : `docker build` de l'image backend, sans publication.
+
+**Alternatives écartées** : seuil de couverture bloquant (peu de tests aujourd'hui, il ne mesurerait rien d'utile) ; lint (aucun linter configuré dans le projet).
+
+**Tests en local** (la CI GitHub reste bloquée par la facturation) : toutes les étapes rejouées avec une base PostgreSQL 16 jetable : secrets, migrations, build, 21/21 tests, typage mobile, build Docker, contrôle de dérive sans différence.
+
+**Mutation** : ajout d'un modèle à `schema.prisma` sans migration → `prisma migrate diff --exit-code` échoue (code 2), détecté par le nouveau contrôle. Schéma restauré, non commité.
