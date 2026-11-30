@@ -1,6 +1,6 @@
 # Avancement : Music Room
 
-Dernière mise à jour : 2026-11-30. Base analysée : `main` au commit `0aa8d74`.
+Dernière mise à jour : 2026-11-30. Base analysée : `main` au commit `610794e` (PR #11 mergée). Le code applicatif est celui de `0aa8d74`.
 
 Sources : `README.md`, sujet « Music Room » v6, lecture du code. Les constats viennent d'une lecture statique, sauf mention d'une vérification exécutée.
 
@@ -69,7 +69,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Force brute, vol de session (V.6) | ❌ | Pas de limitation de débit ni de révocation de session. |
 | Logs des actions mobiles (V.6) | ❌ | Plateforme, appareil et version non transmis. |
 | Montée en charge (V.7) | ❌ | Aucune mesure. |
-| Tests par couche, CI (V.8) | 🟡 | Tests de services et de modèles ; rien sur l'API HTTP, Socket.IO ou le mobile ; pas de CI. |
+| Tests par couche, CI (V.8) | 🟡 | Tests de services et de modèles ; rien sur l'API HTTP, Socket.IO ou le mobile ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
 | Secrets hors du dépôt (V.8) | 🟡 | Voir ci-dessous. |
 | Installation depuis un clone (IV.1) | 🟡 | `Makefile` présent ; non rejoué de bout en bout. |
 
@@ -106,8 +106,8 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 
 | # | Étape | Contenu |
 | --- | --- | --- |
-| 0 | Documentation de travail | `CLAUDE.md`, `docs/avancement.md` |
-| 1 | CI | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
+| 0 ✅ | Documentation de travail | `CLAUDE.md`, `docs/avancement.md` |
+| 1 🟡 | CI (bloquée : compte GitHub) | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
 | 2 | Secrets et hygiène | Variables dans `.env`, mot de passe du seed, `project_dump.txt`, base de test dédiée, dépendances |
 | 3 | Durcissement de l'API | Validation des entrées, fuites de données, limitation de débit, sessions, CORS |
 | 4 | Logs | Plateforme, appareil, version sur chaque action |
@@ -129,6 +129,9 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | 2026-11-30 | Tests fonctionnels, de sécurité et de mutation à chaque étape ; CI verte avant merge sauf mention contraire | Méthode demandée |
 | 2026-11-30 | Coût maximal de 0 € et architecture scalable | Contraintes du projet |
 | 2026-11-30 | `.env` et secrets jamais commités ni visibles dans le dépôt | Sécurité, exigence du sujet |
+| 2026-11-30 | CI sur GitHub Actions, avec les mêmes commandes qu'en local | Intégrée au dépôt, sans service supplémentaire |
+| 2026-11-30 | Détection de secrets par un script du dépôt (`scripts/check-secrets.sh`) | Aucune dépendance, 0 €, testable. Moins complet qu'un outil dédié (gitleaks), qui reste une option |
+| 2026-11-30 | `npm audit` informatif dans la CI | Il échouerait aujourd'hui ; à rendre bloquant à l'étape 2 |
 
 Choix déjà en place dans le code (justification à rédiger pour la soutenance) : Node.js / TypeScript / Express, PostgreSQL / Prisma, Socket.IO, React Native / Expo, API REST en JSON, Deezer, Mailpit en développement.
 
@@ -146,7 +149,8 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 
 | Date | Contenu | Outil | Relecture humaine |
 | --- | --- | --- | --- |
-| 2026-11-30 | Rédaction de `CLAUDE.md` et de ce document | Claude | À faire |
+| 2026-11-30 | Rédaction de `CLAUDE.md` et de ce document | Claude | PR #11 mergée |
+| 2026-11-30 | CI, détecteur de secrets et ses tests | Claude | À faire |
 
 ## Journal des étapes
 
@@ -155,3 +159,51 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 - **Pourquoi** : fixer la méthode, les contraintes et l'état réel du projet avant de développer.
 - **Ce qui change** : ajout de `CLAUDE.md` et `docs/avancement.md` ; aucun code modifié.
 - **Tests** : vérifications ci-dessus sur le code existant. Pas de test de mutation (documentation seule). Pas de CI à ce jour.
+
+### Étape 1 : intégration continue (2026-11-30)
+
+**Pourquoi** : la méthode exige des tests verts avant tout merge, et rien ne les lançait automatiquement.
+
+**Ce qui change** (aucun code applicatif modifié) :
+
+- `.github/workflows/ci.yml`, déclenché sur les PR vers `main` et les pushes sur `main`, avec trois jobs :
+  - *Détection de secrets* : tests du détecteur, puis analyse des fichiers suivis ;
+  - *Backend* : PostgreSQL 16 jetable, `npm ci`, `prisma generate`, `prisma migrate deploy` sur base vide, build, tests, audit informatif ;
+  - *Mobile* : `npm ci`, `tsc --noEmit`.
+- Sécurité du workflow : droits en lecture seule, actions figées par SHA, jeton git non conservé, aucun secret dans le dépôt (`JWT_SECRET` généré à chaque exécution, base sans mot de passe limitée au job).
+- Coût : minutes incluses dans le compte GitHub ; exécutions obsolètes annulées et durée des jobs plafonnée. Laisser la limite de dépense à 0.
+
+**Limites** :
+
+- Le détecteur reconnaît les fichiers sensibles et des formats de clés connus. Il **ne détecte pas** les mots de passe en clair de `docker-compose.yml`, `.env.example` et du seed, et n'analyse pas l'historique git.
+- Le build Docker, le lint, l'application mobile en fonctionnement et l'API HTTP ne sont pas vérifiés.
+
+**Tests en local** :
+
+- Fonctionnels : 21/21 tests backend, typage mobile correct.
+- Sécurité : 14 cas pour le détecteur (fichiers interdits, formats de clés, valeur jamais affichée) ; dépôt actuel sans détection.
+- Mutation du détecteur : 11 mutations, 11 détectées.
+- Mutation de l'application (tableau ci-dessous) : 12 mutations, 6 détectées, **6 survivantes**. Chaque mutation a été annulée ensuite.
+
+| Mutation | Détectée par |
+| --- | --- |
+| Playlist privée visible par tous | tests |
+| `VOTER` autorisé à modifier | tests |
+| Vote autorisé à tous | tests |
+| Classement par votes inversé | tests |
+| Doublons de morceaux autorisés | build et tests |
+| Erreur de type backend | build |
+| Ancien vote non retiré lors d'un changement de vote | ❌ aucune |
+| JWT REST décodé sans vérification de signature | ❌ aucune |
+| Room Socket.IO supplémentaire rejointe indûment | ❌ aucune |
+| Gestion des membres ouverte aux non-propriétaires | ❌ aucune |
+| Reset de mot de passe avec token expiré | ❌ aucune |
+| Contrainte unique `(itemId, userId)` supprimée en base | ❌ aucune |
+
+Une erreur de type volontaire côté mobile est aussi détectée par `tsc`.
+
+**À faire** : écrire les tests qui tuent les mutations survivantes, en priorité JWT, membres, reset de mot de passe et Socket.IO (au plus tard à l'étape 3).
+
+**Résultat sur GitHub (PR #12)** : ❌ les trois jobs ne démarrent pas. GitHub indique un paiement du compte en échec ou une limite de dépense à augmenter. Aucune étape n'a été exécutée : **le workflow n'est donc pas encore validé sur GitHub**.
+
+Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & plans* (paiement en échec, quota mensuel épuisé) sans relever la limite de dépense ; utiliser un runner auto-hébergé (Linux avec Docker pour le service PostgreSQL) ; rendre le dépôt public, seulement après traitement des secrets et de l'historique.
