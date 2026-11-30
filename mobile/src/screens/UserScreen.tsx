@@ -15,6 +15,7 @@ import * as Clipboard from "expo-clipboard";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../App";
 import { API_BASE_URL } from "../config";
+import { logout } from "../session";
 
 interface Playlist {
   id: string;
@@ -107,7 +108,12 @@ export const UserScreen = ({ navigation }: UserScreenProps) => {
   }, []);
 
   const handleLogout = async () => {
-    await AsyncStorage.removeItem("authToken");
+    // Révoque la session côté serveur puis efface le jeton local.
+    await logout({
+      storage: AsyncStorage,
+      fetchFn: fetch,
+      apiBaseUrl: API_BASE_URL,
+    });
 
     navigation.reset({
       index: 0,

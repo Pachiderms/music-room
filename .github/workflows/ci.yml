@@ -96,6 +96,8 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
+      - name: Tests mobile (logique sans React Native)
+        run: npm test
       - name: Audit des dépendances (bloquant)
         run: npm audit
 
