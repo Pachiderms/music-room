@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../App";
 import { API_BASE_URL } from "../config";
+import { apiFetch } from "../api";
 
 import { GoogleLoginButton } from "../components/GoogleLoginButton";
 
@@ -16,7 +17,7 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
 
   async function login() {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      const response = await apiFetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -8,6 +8,7 @@ import { PlaylistMemberRole } from '@prisma/client';
 
 import prisma from '../src/prisma';
 import { initSocket, getIO } from '../src/socket';
+import { createApp } from '../src/app';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -82,7 +83,7 @@ describe('Socket.IO : authentification et rooms', () => {
       data: { playlistId: privateId, userId: memberId, role: PlaylistMemberRole.VOTER },
     });
 
-    httpServer = createServer();
+    httpServer = createServer(createApp());
     initSocket(httpServer);
     await new Promise<void>((r) => httpServer.listen(0, '127.0.0.1', r));
     url = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
@@ -143,6 +144,61 @@ describe('Socket.IO : authentification et rooms', () => {
     await connected(s);
     const err = await join(s, '00000000-0000-0000-0000-000000000000');
     assert.equal(err, 'Impossible de rejoindre cette playlist.');
+  });
+
+  it('un jeton révoqué ne permet plus de se connecter', async () => {
+    const token = tokenFor(outsiderId);
+    await prisma.user.update({ where: { id: outsiderId }, data: { tokenVersion: { increment: 1 } } });
+    try {
+      await assert.rejects(connected(open(token)), /Invalid token/);
+    } finally {
+      await prisma.user.update({ where: { id: outsiderId }, data: { tokenVersion: 0 } });
+    }
+  });
+
+  it('un identifiant de playlist invalide est refusé sans planter', async () => {
+    const s = open(tokenFor(ownerId));
+    await connected(s);
+    assert.equal(await join(s, 'pas-un-uuid'), 'Identifiant invalide.');
+    s.emit('join_playlist', { evil: true });
+    await wait(200);
+    assert.equal(s.connected, true);
+  });
+
+  it('un membre retiré par le propriétaire cesse de recevoir les événements', async () => {
+    const p = await prisma.playlist.create({ data: { title: 'Kick', ownerId, isPublic: false } });
+    await prisma.playlistMember.create({
+      data: { playlistId: p.id, userId: memberId, role: PlaylistMemberRole.VOTER },
+    });
+    const s = open(tokenFor(memberId));
+    await connected(s);
+    await join(s, p.id);
+    assert.equal(await receivesBroadcast(s, p.id), true);
+
+    const res = await fetch(`${url}/api/playlists/${p.id}/members/${memberId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tokenFor(ownerId)}` },
+    });
+    assert.equal(res.status, 200);
+
+    assert.equal(await receivesBroadcast(s, p.id), false);
+  });
+
+  it('une playlist rendue privée expulse les non-membres de la room', async () => {
+    const p = await prisma.playlist.create({ data: { title: 'Bascule', ownerId, isPublic: true } });
+    const s = open(tokenFor(outsiderId));
+    await connected(s);
+    await join(s, p.id);
+    assert.equal(await receivesBroadcast(s, p.id), true);
+
+    const res = await fetch(`${url}/api/playlists/${p.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${tokenFor(ownerId)}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Bascule', isPublic: false }),
+    });
+    assert.equal(res.status, 200);
+
+    assert.equal(await receivesBroadcast(s, p.id), false);
   });
 
   it('quitter une room arrête les diffusions', async () => {

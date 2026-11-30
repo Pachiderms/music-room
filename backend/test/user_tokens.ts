@@ -121,7 +121,7 @@ describe('Jetons de réinitialisation et de vérification', () => {
     it('refuse un compte dont l\'e-mail n\'est pas vérifié', async () => {
       await assert.rejects(
         UserService.loginUser('reset@test.com', oldPassword),
-        /Erreur lors de la connexion/,
+        /Email not verified/,
       );
     });
 
@@ -132,7 +132,7 @@ describe('Jetons de réinitialisation et de vérification', () => {
       });
       await assert.rejects(
         UserService.loginUser('reset@test.com', 'faux'),
-        /Erreur lors de la connexion/,
+        /incorrect/,
       );
     });
 

@@ -42,6 +42,8 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   socialAccounts SocialAccount[]
+  // Incrémenté pour révoquer tous les JWT déjà émis (reset, déconnexion).
+  tokenVersion  Int      @default(0)
 
   // Relations
   ownedPlaylists Playlist[]       @relation("PlaylistOwner")
@@ -151,4 +153,13 @@ model SocialAccount {
 
   @@unique([provider, providerAccountId])
   @@unique([userId, provider])
+}
+
+// Compteurs de limitation de débit, partagés entre toutes les instances.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }

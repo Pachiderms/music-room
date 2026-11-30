@@ -1,72 +1,63 @@
 import { Request, Response } from 'express';
-import { UserService } from '../services/userService';
+import { AuthRequest } from '../authMiddleware';
+import { AuthError, UserService } from '../services/userService';
 import { PlaylistService } from '../services/playlistService';
+import { fail } from '../httpErrors';
+import { revalidateRoom } from '../socket';
 import { Prisma } from '@prisma/client';
 
 export class UserController {
   static async register(req: Request, res: Response) {
     try {
       const { email, password, name } = req.body;
-
-      if (!email || !password || !name) {
-        return res
-          .status(400)
-          .json({ error: 'Les champs email et name sont requis.' });
-      }
-
       const user = await UserService.createUser({ email, password, name });
       return res.status(201).json(user);
     } catch (error: any) {
-      return res
-        .status(400)
-        .json({ error: error.message || 'Erreur lors de la création.' });
+      if (error?.message === 'Un utilisateur avec cet email existe déjà.') {
+        return res.status(409).json({ error: error.message });
+      }
+      return fail(res, error, { fallback: 'Erreur lors de la création.' });
     }
   }
 
   static async login(req: Request, res: Response) {
     try {
       const { email, password } = req.body;
-
-      if (!email || !password) {
-        return res
-          .status(400)
-          .json({ error: 'Les champs email et password sont requis.' });
-      }
-
       const token = await UserService.loginUser(email, password);
       return res.status(200).json({
-        token: token,
+        token,
         user: await UserService.getUserByEmail(email),
       });
     } catch (error: any) {
-      return res
-        .status(400)
-        .json({ error: error.message || 'Erreur lors de la connexion.' });
+      if (error instanceof AuthError) {
+        return res.status(401).json({ error: error.message });
+      }
+      return fail(res, error, {
+        fallback: 'Erreur lors de la connexion. Veuillez réessayer plus tard.',
+      });
     }
   }
 
-  static async createPlaylist(req: Request, res: Response) {
+  // Déconnexion de toutes les sessions de l'utilisateur.
+  static async logout(req: AuthRequest, res: Response) {
+    try {
+      await UserService.revokeSessions(req.user!.userId);
+      return res.status(200).json({ message: 'Sessions révoquées.' });
+    } catch (error) {
+      return fail(res, error, { fallback: 'Erreur lors de la déconnexion.' });
+    }
+  }
+
+  static async createPlaylist(req: AuthRequest, res: Response) {
     try {
       const { title, isPublic } = req.body;
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
-      }
-
       const playlist = await PlaylistService.createPlaylist(
-        String(title),
-        Boolean(isPublic),
-        String(userId),
+        title,
+        isPublic,
+        req.user!.userId,
       );
-
       return res.status(201).json(playlist);
     } catch (error: any) {
-      console.log('Erreur de creation de Playlist: ', error);
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
@@ -75,183 +66,115 @@ export class UserController {
           error: 'Vous possédez déjà une playlist avec ce titre.',
         });
       }
-      return res.status(400).json({
-        error: error.message || 'Erreur lors de la création de la playlist.',
+      return fail(res, error, {
+        fallback: 'Erreur lors de la création de la playlist.',
       });
     }
   }
 
-  static async getUserPlaylists(req: Request, res: Response) {
+  static async getUserPlaylists(req: AuthRequest, res: Response) {
     try {
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
-      }
-
-      const playlists = await UserService.getUserPlaylists(userId);
+      const playlists = await UserService.getUserPlaylists(req.user!.userId);
       return res.status(200).json(playlists);
-    } catch (error: any) {
-      console.log('Erreur de recuperation des Playlist du user: ', error);
-      return res.status(400).json({
-        error: error.message || 'Erreur lors de la récupération des playlists.',
+    } catch (error) {
+      return fail(res, error, {
+        fallback: 'Erreur lors de la récupération des playlists.',
       });
     }
   }
 
-  static async togglePlaylistVisibility(req: Request, res: Response) {
+  static async togglePlaylistVisibility(req: AuthRequest, res: Response) {
     try {
-      const user = (req as any).user;
-      const userId = user?.userId;
-      const { playlistId } = req.params;
+      const userId = req.user!.userId;
+      const playlistId = String(req.params.playlistId);
 
-      if (!userId) {
-        return res.status(401).json({ error: 'Non autorisé.' });
-      }
+      const { playlist } = await PlaylistService.getPlaylistAccess(playlistId, userId);
 
-      // Récupérer la playlist pour vérifier le propriétaire
-      const access = await PlaylistService.getPlaylistAccess(
-        String(playlistId),
-        String(userId),
-      );
-
-      const existingPlaylist = access.playlist;
-
-      if (!existingPlaylist) {
-        return res.status(404).json({ error: 'Playlist introuvable.' });
-      }
-
-      if (existingPlaylist.ownerId !== userId) {
+      if (playlist.ownerId !== userId) {
         return res.status(403).json({
           error: "Vous n'êtes pas le propriétaire de cette playlist.",
         });
       }
 
-      const updatedPlaylist = await PlaylistService.updatePlaylist(
-        String(playlistId),
-        String(existingPlaylist.title),
-        !existingPlaylist.isPublic,
+      const updated = await PlaylistService.updatePlaylist(
+        playlistId,
+        playlist.title,
+        !playlist.isPublic,
         userId,
       );
 
-      return res.status(200).json(updatedPlaylist);
-    } catch (error: any) {
-      return res.status(400).json({
-        error: error.message || 'Erreur lors du changement de visibilité.',
+      await revalidateRoom(playlistId);
+
+      return res.status(200).json(updated);
+    } catch (error) {
+      return fail(res, error, {
+        fallback: 'Erreur lors du changement de visibilité.',
+        notFound: 'Playlist introuvable.',
       });
     }
   }
 
   static async verifyEmail(req: Request, res: Response) {
     try {
-      const { token } = req.body;
-
-      if (!token) {
-        return res.status(400).json({
-          error: "Token requis.",
-        });
-      }
-
-      await UserService.verifyEmail(token);
-
-      return res.status(200).json({
-        message: "Email vérifié.",
-      });
+      await UserService.verifyEmail(req.body.token);
+      return res.status(200).json({ message: 'Email vérifié.' });
     } catch (error: any) {
-      return res.status(400).json({
-        error: error.message,
-      });
+      if (error?.message === 'Token invalide.' || error?.message === 'Token expiré.') {
+        return res.status(400).json({ error: error.message });
+      }
+      return fail(res, error, { fallback: 'Erreur lors de la vérification.' });
     }
   }
 
   static async verifyEmailFromLink(req: Request, res: Response) {
     try {
-      const token = req.query.token;
-
-      if (typeof token !== "string") {
-        return res.status(400).send("Token invalide.");
-      }
-
-      await UserService.verifyEmail(token);
-
-      return res.status(200).send("Email vérifié avec succès.");
+      await UserService.verifyEmail(String(req.query.token));
+      return res.status(200).send('Email vérifié avec succès.');
     } catch (error: any) {
-      return res.status(400).send(error.message);
+      if (error?.message === 'Token invalide.' || error?.message === 'Token expiré.') {
+        return res.status(400).send(error.message);
+      }
+      console.error('Erreur de vérification e-mail :', error);
+      return res.status(500).send('Erreur lors de la vérification.');
     }
   }
 
   static async forgotPassword(req: Request, res: Response) {
+    // Réponse identique que le compte existe ou non (pas d'énumération), y compris en cas
+    // d'échec d'envoi : l'erreur est seulement journalisée.
     try {
-      const { email } = req.body;
-
-      if (!email) {
-        return res.status(400).json({
-          error: "Email requis.",
-        });
-      }
-
-      await UserService.forgotPassword(email);
-
-      return res.status(200).json({
-        message:
-          "Si ce compte existe, un email de réinitialisation a été envoyé.",
-      });
+      await UserService.forgotPassword(req.body.email);
     } catch (error) {
-      return res.status(500).json({
-        error: "Erreur lors de la demande.",
-      });
+      console.error('Erreur lors de la demande de réinitialisation :', error);
     }
+    return res.status(200).json({
+      message: 'Si ce compte existe, un email de réinitialisation a été envoyé.',
+    });
   }
 
   static async resetPassword(req: Request, res: Response) {
     try {
-      const { token, password } = req.body;
-
-      if (!token || !password) {
-        return res.status(400).json({
-          error: "Token et mot de passe requis.",
-        });
-      }
-
-      if (password.length < 8) {
-        return res.status(400).json({
-          error: "Le mot de passe doit contenir au moins 8 caractères.",
-        });
-      }
-
-      await UserService.resetPassword(token, password);
-
-      return res.status(200).json({
-        message: "Mot de passe modifié.",
-      });
+      await UserService.resetPassword(req.body.token, req.body.password);
+      return res.status(200).json({ message: 'Mot de passe modifié.' });
     } catch (error: any) {
-      return res.status(400).json({
-        error: error.message,
-      });
+      if (error?.message === 'Token invalide.' || error?.message === 'Token expiré.') {
+        return res.status(400).json({ error: error.message });
+      }
+      return fail(res, error, { fallback: 'Erreur lors de la réinitialisation.' });
     }
   }
 
   static async googleLogin(req: Request, res: Response) {
     try {
-      const { idToken } = req.body;
-
-      if (!idToken) {
-        return res.status(400).json({
-          error: "Google token required",
-        });
-      }
-
-      const result = await UserService.loginWithGoogle(idToken);
-
+      const result = await UserService.loginWithGoogle(req.body.idToken);
       return res.status(200).json(result);
     } catch (error: any) {
-      return res.status(401).json({
-        error: error.message,
-      });
+      if (error?.message === 'Google account must be linked first') {
+        return res.status(409).json({ error: error.message });
+      }
+      // Jeton Google invalide, expiré ou d'une autre audience : message générique.
+      console.error('Échec de connexion Google :', error?.message);
+      return res.status(401).json({ error: 'Connexion Google refusée.' });
     }
   }
 }

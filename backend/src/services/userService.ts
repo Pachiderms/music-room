@@ -7,6 +7,21 @@ import { EmailService } from "./emailService";
 
 import { GoogleAuthService } from "./googleAuthService";
 
+// Hash factice : comparé quand l'e-mail est inconnu, pour que le temps de réponse
+// ne révèle pas si un compte existe.
+let dummyHash: Promise<string> | undefined;
+const getDummyHash = () => (dummyHash ??= bcrypt.hash('mot-de-passe-factice', 10));
+
+export class AuthError extends Error {}
+
+const publicUserSelect = {
+  id: true,
+  email: true,
+  emailVerified: true,
+  name: true,
+  createdAt: true,
+} as const;
+
 export class UserService {
   static async createUser(data: {
     email: string;
@@ -52,55 +67,50 @@ export class UserService {
   }
 
   static async loginUser(email: string, password: string) {
-    try {
-      const user = await prisma.user.findUnique({
-        where: { email },
-      });
+    const user = await prisma.user.findUnique({ where: { email } });
 
-      if (!user || !user.passwordHash) {
-        throw new Error('Email ou mot de passe incorrect.');
-      }
+    // Toujours une comparaison bcrypt, que le compte existe ou non.
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      user?.passwordHash ?? (await getDummyHash()),
+    );
 
-      const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
-      if (!isPasswordValid) {
-        throw new Error('Email ou mot de passe incorrect.');
-      }
-
-      if (!user.emailVerified) {
-        throw new Error("Email not verified");
-      }
-
-      const token = await this.generateJWT(user.id);
-
-      return token;
-    } catch (error) {
-      console.error("Erreur lors de la connexion de l'utilisateur:", error);
-      throw new Error(
-        'Erreur lors de la connexion. Veuillez réessayer plus tard.',
-      );
+    if (!user || !user.passwordHash || !isPasswordValid) {
+      throw new AuthError('Email ou mot de passe incorrect.');
     }
+
+    // Révélé seulement après un mot de passe correct : n'aide pas à énumérer les comptes.
+    if (!user.emailVerified) {
+      throw new AuthError('Email not verified');
+    }
+
+    return this.generateJWT(user.id, user.tokenVersion);
   }
 
-  static async generateJWT(userId: string) {
+  static async generateJWT(userId: string, tokenVersion: number) {
     const jwtSecret = process.env.JWT_SECRET;
     if (!jwtSecret) {
       throw new Error('JWT_SECRET is missing');
     }
 
-    const token = jwt.sign({ userId }, jwtSecret, { expiresIn: '1h' });
-    return token;
+    return jwt.sign({ userId, v: tokenVersion }, jwtSecret, {
+      expiresIn: '1h',
+      algorithm: 'HS256',
+    });
+  }
+
+  // Révoque tous les jetons déjà émis pour cet utilisateur (déconnexion partout).
+  static async revokeSessions(userId: string) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    });
   }
 
   static async getUserByEmail(email: string) {
     return prisma.user.findUnique({
       where: { email },
-      select: {
-        id: true,
-        email: true,
-        emailVerified: true,
-        name: true,
-        createdAt: true,
-      },
+      select: publicUserSelect,
     });
   }
 
@@ -226,7 +236,8 @@ export class UserService {
     await prisma.$transaction([
       prisma.user.update({
         where: { id: resetToken.userId },
-        data: { passwordHash },
+        // Un changement de mot de passe invalide toutes les sessions ouvertes.
+        data: { passwordHash, tokenVersion: { increment: 1 } },
       }),
 
       prisma.passwordResetToken.delete({
@@ -280,11 +291,17 @@ export class UserService {
       });
     }
 
-    const token = await this.generateJWT(user.id);
+    const token = await this.generateJWT(user.id, user.tokenVersion);
 
     return {
       token,
-      user,
+      user: {
+        id: user.id,
+        email: user.email,
+        emailVerified: user.emailVerified,
+        name: user.name,
+        createdAt: user.createdAt,
+      },
     };
   }
 }
