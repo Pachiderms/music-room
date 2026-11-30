@@ -1,33 +1,18 @@
 import 'dotenv/config';
-import express from 'express';
-import cors from 'cors';
 import { createServer } from 'http';
+
+import { createApp } from './app';
 import { initSocket } from './socket';
 
-import authRoutes from './routes/authRoutes';
-import trackRoutes from './routes/trackRoutes';
-import playlistRoutes from './routes/playlistRoutes';
-import userRoutes from './routes/userRoutes';
-
-const app = express();
-
-app.use(
-  cors({
-    origin: true,
-    credentials: true,
-  }),
-);
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+// Un secret absent ou trop court rend les jetons falsifiables : on refuse de démarrer.
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  throw new Error('JWT_SECRET doit être défini (32 caractères minimum).');
+}
 
-// Routes REST
-app.use('/api/auth', authRoutes);
-app.use('/api/tracks', trackRoutes);
-app.use('/api/playlists', playlistRoutes);
-app.use('/api/users', userRoutes);
 // Création du serveur HTTP natif
-const httpServer = createServer(app);
+const httpServer = createServer(createApp());
 
 // Initialisation de Socket.io
 initSocket(httpServer);

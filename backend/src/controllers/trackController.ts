@@ -16,14 +16,7 @@ export class TrackController {
 
   static async search(req: Request, res: Response) {
     try {
-      const query = req.query.q as string;
-      if (!query) {
-        return res
-          .status(400)
-          .json({ error: 'Le paramètre de recherche "q" est requis.' });
-      }
-
-      const results = await TrackService.searchExternal(query);
+      const results = await TrackService.searchExternal(String(req.query.q));
       return res.json(results);
     } catch (error) {
       console.error('Erreur recherche Deezer :', error);

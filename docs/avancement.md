@@ -11,7 +11,7 @@ Légende : ✅ présent · 🟡 partiel · ❌ absent
 | Vérification | Résultat |
 | --- | --- |
 | `npm run build` (backend) | ✅ |
-| `npm test` (backend) | ✅ 65 tests, 65 réussis (étape 2) |
+| `npm test` (backend) | ✅ 122 tests, 122 réussis (étape 3) |
 | `npx tsc --noEmit` (mobile) | ✅ |
 | `npm audit` (backend et mobile) | ✅ 0 vulnérabilité (étape 2 ; avant : 10 côté backend dont 1 critique, 19 côté mobile) |
 
@@ -65,8 +65,8 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Documentation de l'API (V.4) | ❌ | Pas de Swagger / OpenAPI ; choix REST + JSON à justifier. |
 | Adresse du back-end configurable (V.5) | 🟡 | `EXPO_PUBLIC_API_URL`, fixée au lancement ; pas de réglage dans l'application. |
 | Authentification sociale mobile (V.5) | 🟡 | Google natif ; non vérifiée sur appareil. |
-| Protection des données (V.6) | 🟡 | JWT et rôles ; voir « Problèmes connus ». |
-| Force brute, vol de session (V.6) | ❌ | Pas de limitation de débit ni de révocation de session. |
+| Protection des données (V.6) | ✅ | JWT vérifié (HS256) et session révocable, rôles contrôlés dans les services, validation de toutes les entrées REST et Socket.IO, aucune fuite de hash ni de détail interne. Tests à l'appui (étape 3). |
+| Force brute, vol de session (V.6) | 🟡 | Limitation de débit partagée entre instances (en base), révocation des jetons à la déconnexion et au reset. Reste : le mobile n'appelle pas la déconnexion, pas de refresh token. |
 | Logs des actions mobiles (V.6) | ❌ | Plateforme, appareil et version non transmis. |
 | Montée en charge (V.7) | ❌ | Aucune mesure. |
 | Tests par couche, CI (V.8) | 🟡 | Tests de services, de modèles, du middleware JWT et de l'authentification Socket.IO ; rien sur les routes HTTP ni le mobile ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
@@ -84,18 +84,16 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 
 ### Sécurité de l'API
 
-- La connexion Google renvoie l'objet utilisateur complet, `passwordHash` compris.
-- Certaines réponses 401 exposent `debugUserObj` ; plusieurs routes renvoient `error.message` brut.
-- CORS accepte toute origine, avec `credentials`.
-- JWT d'une heure, non révocable (même après reset du mot de passe), stocké dans `AsyncStorage`.
-- Un membre retiré reste dans la room Socket.IO et continue de recevoir les événements.
+- JWT d'une heure stocké dans `AsyncStorage` côté mobile (pas de refresh token). La révocation existe côté serveur (déconnexion, reset), mais le mobile n'appelle pas encore `POST /api/auth/logout`.
+- Les métadonnées des morceaux sont validées en forme (type, longueur, URL http(s)) mais reprises du client sans comparaison avec Deezer.
+- Limitation de débit à fenêtre fixe : une rafale à cheval sur deux fenêtres peut atteindre le double de la limite. Pas de verrouillage de compte après N échecs (volontaire : il permettrait de bloquer un tiers).
+- `TRUST_PROXY` doit être réglé selon l'hébergement : trop haut, l'adresse IP est falsifiable et la limitation contournable.
+- Le délai de réponse de `/login` est égalisé entre compte connu et inconnu (comparaison bcrypt factice) ; non mesuré.
 
 ### Fonctionnel et qualité
 
-- Retirer un vote inexistant renvoie une erreur 500.
 - La suppression d'un morceau retire toutes ses occurrences dans la playlist.
 - Deux routes de création de playlist (`/api/playlists` et `/api/users/playlists`).
-- À la connexion, « e-mail non vérifié » est masqué par une erreur générique.
 - Les tests et le seed effacent la base de développement.
 - Le `README.md` est en retard : « Prochaine étape » liste les permissions déjà livrées (PR #8), et `make clean` y est décrit sans la suppression des volumes.
 
@@ -107,7 +105,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | 1 ✅ | CI (PR #12 mergée, non exécutée sur GitHub : quota épuisé) | GitHub Actions : build, tests avec PostgreSQL, typage mobile, détection de secrets |
 | 1 bis ✅ | Nettoyage de l'historique | Retrait de `node_modules`, du client généré et de l'ancien `.env` |
 | 2 🟡 | Secrets et hygiène | Fait : secrets hors du dépôt, seed, `project_dump.txt`, dépendances, tests manquants. Reste : base de test dédiée |
-| 3 | Durcissement de l'API | Validation des entrées, fuites de données, limitation de débit, sessions, CORS |
+| 3 🟡 | Durcissement de l'API | Fait : validation, fuites, limitation de débit, sessions, CORS. Reste : appel de la déconnexion côté mobile |
 | 4 | Logs | Plateforme, appareil, version sur chaque action |
 | 5 | Documentation API | OpenAPI / Swagger |
 | 6 | Playlist Editor | Déplacement, concurrence, licences, découverte |
@@ -153,7 +151,8 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | CI, détecteur de secrets et ses tests | Claude | PR #12 mergée |
 | 2026-11-30 | Réécriture de l'historique | Claude | Validée avant le push forcé |
 | 2026-11-30 | CI : contrôle de dérive du schéma, build Docker, couverture | Claude | PR #14 mergée |
-| 2026-11-30 | Étape 2 : secrets, dépendances, 44 tests, détecteur renforcé | Claude | À faire |
+| 2026-11-30 | Étape 2 : secrets, dépendances, 44 tests, détecteur renforcé | Claude | PR #16 mergée |
+| 2026-11-30 | Étape 3 : durcissement de l'API (validation, débit, sessions, CORS) | Claude | À faire |
 
 ## Journal des étapes
 
@@ -269,3 +268,32 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **Tests en local** (CI GitHub bloquée, jugée équivalente) : base PostgreSQL 16 jetable ; secrets (detecteur : 26 cas, dépôt propre), migrations, dérive du schéma, build, 65/65 tests, `tsc` mobile, `npm audit` des deux côtés, build Docker. `make env` testé dans un clone neuf (fichiers en `600`, aucune valeur affichée) ; compose refuse de démarrer sans `.env` ; seed refusé en production ou avec un mot de passe court.
 
 **Mutations** : les 6 mutations survivantes de l'étape 1 sont rejouées et détectées (vote ancien non retiré : 3 échecs ; JWT sans signature : 5 ; vérification de lecture Socket.IO retirée : 1 ; propriétaire non exigé pour les membres : 2 ; expiration du reset retirée : 1 ; index unique supprimé : 1). Détecteur de secrets : 4 mutations (YAML aveugle, URL toujours acceptée, `.env.example` non vérifié, motif bcrypt cassé), 4 détectées. Toutes annulées.
+
+### Étape 3 : durcissement de l'API (2026-11-30)
+
+**Pourquoi** : le sujet exige une protection contre la force brute et le vol de session, et que chaque utilisateur n'accède qu'à ses données. L'API acceptait n'importe quelle entrée, renvoyait des détails internes (`debugUserObj`, `error.message`, `passwordHash` à la connexion Google), autorisait toute origine et ne limitait rien.
+
+**Ce qui change** :
+
+- **Validation** (`src/validation.ts`, zod) de toutes les entrées REST : e-mail normalisé, mot de passe de 8 à 72 caractères (limite de bcrypt), tailles, types stricts, URL http(s), UUID dans les chemins, rôles. Un `isPublic: "true"` ou un objet à la place d'une chaîne est refusé. Corps limité à 100 Ko. Les identifiants Socket.IO sont validés aussi.
+- **Fuites** : plus de `debugUserObj` ; `error.message` n'est plus renvoyé sauf messages connus (`src/httpErrors.ts`) ; la connexion Google ne renvoie plus l'objet complet ; en-têtes de sécurité (`helmet`) ; gestionnaire d'erreurs final sans trace ; « mot de passe oublié » répond pareil que le compte existe ou non, même si l'envoi échoue. Comparaison bcrypt factice pour un compte inconnu.
+- **Limitation de débit** (`src/rateLimit.ts`) : compteurs **en base** (table `RateLimit`, incrément atomique en une requête), donc partagés entre instances, sans état local. Connexion : 5 essais par compte et IP, 30 par IP, sur 15 min ; inscription, mot de passe oublié, jetons, Google, recherche, plus une limite globale de 300 par minute. Les e-mails sont hachés dans les clés.
+- **Sessions** : le JWT porte une version (`tokenVersion` en base), vérifiée à chaque requête REST et à chaque connexion Socket.IO. Elle est incrémentée au reset de mot de passe et par `POST /api/auth/logout`. Algorithme HS256 imposé. Le serveur refuse de démarrer sans `JWT_SECRET` de 32 caractères.
+- **CORS** : liste blanche `CORS_ORIGINS` (REST et Socket.IO), sans `credentials` (l'authentification passe par l'en-tête). `TRUST_PROXY` règle la confiance dans `X-Forwarded-For`.
+- **Socket.IO** : un membre retiré ou une playlist rendue privée expulse les sockets concernés de la room (`revalidateRoom`, valable avec plusieurs instances).
+- **Codes HTTP** : modifier ou supprimer la playlist d'autrui renvoie 403 (500 avant), retirer un vote inexistant 404, identifiants erronés 401, e-mail déjà pris 409. Ajouter un morceau sans droit ne crée plus de ligne `MusicTrack`.
+- Migration `20261130180000_api_hardening`. Le routeur et l'application sont séparés (`src/app.ts`) pour être testables.
+
+**Alternatives écartées** : limiteur en mémoire (cassé dès deux instances) ; Redis (service de plus à héberger, 0 € mais inutile : PostgreSQL suffit à ce volume) ; verrouillage du compte après N échecs (permet de bloquer un tiers) ; cookies HttpOnly (le mobile natif n'en bénéficie pas) ; refresh tokens (reporté).
+
+**Limites** :
+
+- Le mobile n'appelle pas encore `/api/auth/logout` ; jeton toujours en `AsyncStorage`.
+- Fenêtre fixe : une rafale à cheval sur deux fenêtres peut doubler la limite. Chaque requête authentifiée coûte une lecture indexée supplémentaire (vérification de la version).
+- L'égalisation du temps de `/login` n'est pas mesurée.
+- Un mot de passe de plus de 72 caractères est désormais refusé à l'inscription et au reset (bcrypt l'aurait tronqué en silence) ; la connexion n'est pas bornée à 72.
+- Mobile et migration non rejoués sur appareil ; CORS réglé pour l'Expo web local par défaut.
+
+**Tests en local** (CI GitHub bloquée, jugée équivalente) : base PostgreSQL 16 jetable, migrations sur base vide, aucune dérive du schéma, build, **122/122 tests** (53 ajoutés : `api_hardening.ts`, 4 tests Socket.IO, 4 tests du middleware), `npm audit` 0, détecteur de secrets, build Docker.
+
+**Mutations** (16 retenues, toutes annulées, aucune commitée) : limite de débit désactivée ou non cumulative, mot de passe sans minimum, URL non filtrée, corps non remplacé par la valeur validée, vérification de version de session retirée, algorithme JWT non imposé, reset sans révocation, CORS ouvert, mapping 403 retiré, contrôle d'édition avant création du morceau retiré, erreur d'envoi relancée, hash renvoyé à la connexion Google, `helmet` retiré, limite globale retirée, expulsion de room retirée : 15 détectées au premier passage ; la limite globale survivait, d'où un test ajouté, puis détectée. Une mutation de l'authentification Socket.IO (décodage sans vérification) a été écartée : elle cassait le code (import manquant) et ne prouvait rien ; le contrôle de session Socket.IO est couvert par le test du jeton révoqué.

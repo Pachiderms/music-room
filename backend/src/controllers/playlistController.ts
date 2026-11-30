@@ -1,480 +1,227 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
+import { AuthRequest } from '../authMiddleware';
 import { PlaylistService } from '../services/playlistService';
 import { TrackService } from '../services/trackService';
-import { getIO } from '../socket';
+import { getIO, revalidateRoom } from '../socket';
+import { fail } from '../httpErrors';
+
+// L'identité vient toujours du jeton vérifié par AuthMiddleware, jamais du corps de la requête.
+const uid = (req: AuthRequest) => req.user!.userId;
 
 export class PlaylistController {
-  static async create(req: Request, res: Response) {
+  static async create(req: AuthRequest, res: Response) {
     try {
       const { title, isPublic } = req.body;
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
-      }
-
-      const playlist = await PlaylistService.createPlaylist(
-        title,
-        isPublic,
-        userId,
-      );
+      const playlist = await PlaylistService.createPlaylist(title, isPublic, uid(req));
       return res.status(201).json(playlist);
     } catch (error) {
-      console.error("Détail de l'erreur de création de playlist :", error);
-      return res.status(500).json({ error: 'Erreur lors de la création' });
+      return fail(res, error, { fallback: 'Erreur lors de la création' });
     }
   }
 
-  static async delete(req: Request, res: Response) {
+  static async delete(req: AuthRequest, res: Response) {
     try {
-      const { playlistId } = req.params;
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
-      }
-
-      await PlaylistService.deletePlaylist(String(playlistId), String(userId));
+      await PlaylistService.deletePlaylist(String(req.params.playlistId), uid(req));
       return res.status(200).json({ message: 'Playlist supprimée' });
     } catch (error) {
-      return res.status(500).json({ error: 'Erreur lors de la suppression' });
+      return fail(res, error, {
+        fallback: 'Erreur lors de la suppression',
+        unauthorized: 'Seul le propriétaire peut supprimer la playlist.',
+        notFound: 'Playlist introuvable.',
+      });
     }
   }
 
-  static async update(req: Request, res: Response) {
+  static async update(req: AuthRequest, res: Response) {
     try {
-      const { playlistId } = req.params;
+      const playlistId = String(req.params.playlistId);
       const { title, isPublic } = req.body;
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
-      }
-
-      const updatedPlaylist = await PlaylistService.updatePlaylist(
-        String(playlistId),
+      const updated = await PlaylistService.updatePlaylist(
+        playlistId,
         title,
         isPublic,
-        String(userId),
+        uid(req),
       );
-
-      return res.status(200).json(updatedPlaylist);
+      // Une playlist devenue privée ne doit plus diffuser à ceux qui n'y ont plus accès.
+      await revalidateRoom(playlistId);
+      return res.status(200).json(updated);
     } catch (error) {
-      return res.status(500).json({ error: 'Erreur lors de la mise à jour' });
+      return fail(res, error, {
+        fallback: 'Erreur lors de la mise à jour',
+        unauthorized: 'Seul le propriétaire peut modifier la playlist.',
+        notFound: 'Playlist introuvable.',
+      });
     }
   }
 
-  static async addMember(req: Request, res: Response) {
+  static async addMember(req: AuthRequest, res: Response) {
     try {
-      const { playlistId } = req.params;
       const { email, role } = req.body;
-
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-        });
-      }
-
-      if (!email || !role) {
-        return res.status(400).json({
-          error: 'Email et rôle requis.',
-        });
-      }
-
       const member = await PlaylistService.addMemberToPlaylist(
-        String(playlistId),
-        String(email),
+        String(req.params.playlistId),
+        email,
         role,
-        String(userId),
+        uid(req),
       );
-
       return res.status(200).json(member);
-    } catch (error: any) {
-      if (error.message === 'Playlist not found') {
-        return res.status(404).json({
-          error: 'Playlist introuvable.',
-        });
-      }
-
-      if (error.message === 'User not found') {
-        return res.status(404).json({
-          error: 'Utilisateur introuvable.',
-        });
-      }
-
-      if (error.message === 'Unauthorized') {
-        return res.status(403).json({
-          error: 'Seul le propriétaire peut gérer les membres.',
-        });
-      }
-
-      if (error.message === 'Invalid role') {
-        return res.status(400).json({
-          error: 'Rôle invalide.',
-        });
-      }
-
-      if (error.message === 'Owner cannot be added as member') {
-        return res.status(400).json({
-          error: 'Le propriétaire est déjà membre de sa playlist.',
-        });
-      }
-
-      return res.status(500).json({
-        error: "Erreur lors de l'ajout du membre.",
+    } catch (error) {
+      return fail(res, error, {
+        fallback: "Erreur lors de l'ajout du membre.",
+        unauthorized: 'Seul le propriétaire peut gérer les membres.',
+        notFound: 'Playlist ou utilisateur introuvable.',
       });
     }
   }
 
-  static async removeMember(req: Request, res: Response) {
+  static async removeMember(req: AuthRequest, res: Response) {
     try {
-      const { playlistId, userId: memberUserId } = req.params;
-
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-        });
-      }
-
+      const playlistId = String(req.params.playlistId);
       await PlaylistService.removeMemberFromPlaylist(
-        String(playlistId),
-        String(memberUserId),
-        String(userId),
+        playlistId,
+        String(req.params.userId),
+        uid(req),
       );
-
-      return res.status(200).json({
-        message: 'Membre supprimé.',
-      });
-    } catch (error: any) {
-      if (error.message === 'Playlist not found') {
-        return res.status(404).json({
-          error: 'Playlist introuvable.',
-        });
-      }
-
-      if (error.message === 'Unauthorized') {
-        return res.status(403).json({
-          error: 'Seul le propriétaire peut gérer les membres.',
-        });
-      }
-
-      return res.status(500).json({
-        error: 'Erreur lors de la suppression du membre.',
+      // Le membre retiré quitte immédiatement la room : il ne reçoit plus les événements.
+      await revalidateRoom(playlistId);
+      return res.status(200).json({ message: 'Membre supprimé.' });
+    } catch (error) {
+      return fail(res, error, {
+        fallback: 'Erreur lors de la suppression du membre.',
+        unauthorized: 'Seul le propriétaire peut gérer les membres.',
+        notFound: 'Playlist introuvable.',
       });
     }
   }
 
-  static async addTrack(req: Request, res: Response) {
+  static async addTrack(req: AuthRequest, res: Response) {
     try {
-      const { playlistId } = req.params;
-      const trackData = req.body;
-      const user = (req as any).user;
-      const userId = user?.userId;
+      const playlistId = String(req.params.playlistId);
 
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
+      // Droit d'édition vérifié avant d'écrire quoi que ce soit en base.
+      const access = await PlaylistService.getPlaylistAccess(playlistId, uid(req));
+      if (!PlaylistService.canEditPlaylist(access.playlist.isPublic, access.role)) {
+        throw new Error('Unauthorized');
       }
 
-      const track = await TrackService.findOrCreateTrack(trackData);
-      const item = await PlaylistService.addTrackToPlaylist(
-        String(playlistId),
-        track.id,
-        String(userId),
-      );
+      const track = await TrackService.findOrCreateTrack(req.body);
+      const item = await PlaylistService.addTrackToPlaylist(playlistId, track.id, uid(req));
 
-      getIO()
-        .to(`playlist:${playlistId}`)
-        .emit('track_added', {
-          playlistId: String(playlistId),
-          track: item,
-        });
+      getIO().to(`playlist:${playlistId}`).emit('track_added', {
+        playlistId,
+        track: item,
+      });
 
       return res.status(201).json(item);
-    } catch (error: any) {
-      console.error(
-        "Détail de l'erreur lors de l'ajout du morceau à la playlist :",
-        error,
-      );
-
-      if (error.message === 'Unauthorized') {
-        return res.status(403).json({
-          error: 'Vous ne pouvez pas modifier cette playlist.',
-        });
-      }
-
-      return res
-        .status(500)
-        .json({ error: "Erreur lors de l'ajout du morceau à la playlist" });
+    } catch (error) {
+      return fail(res, error, {
+        fallback: "Erreur lors de l'ajout du morceau à la playlist",
+        unauthorized: 'Vous ne pouvez pas modifier cette playlist.',
+        notFound: 'Playlist introuvable.',
+      });
     }
   }
 
-  static async removeTrack(req: Request, res: Response) {
+  static async removeTrack(req: AuthRequest, res: Response) {
     try {
-      const { playlistId, trackId } = req.params;
-      const user = (req as any).user;
-      const userId = user?.userId;
+      const playlistId = String(req.params.playlistId);
+      const trackId = String(req.params.trackId);
+      await PlaylistService.removeTrackFromPlaylist(playlistId, trackId, uid(req));
 
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
-      }
-
-      await PlaylistService.removeTrackFromPlaylist(
-        String(playlistId),
-        String(trackId),
-        String(userId),
-      );
-
-      getIO()
-        .to(`playlist:${playlistId}`)
-        .emit('track_removed', {
-          playlistId: String(playlistId),
-          trackId: String(trackId),
-        });
+      getIO().to(`playlist:${playlistId}`).emit('track_removed', { playlistId, trackId });
 
       return res.status(200).json({ message: 'Morceau supprimé' });
-    } catch (error: any) {
-      if (error.message === 'Unauthorized') {
-        return res.status(403).json({
-          error: 'Vous ne pouvez pas modifier cette playlist.',
-        });
-      }
-  
-      return res
-        .status(500)
-        .json({ error: 'Erreur lors de la suppression du morceau' });
-    }
-  }
-
-  static async addVoteToTrack(req: Request, res: Response) {
-    try {
-      const playlistId = req.params.playlistId;
-      const itemId = req.params.itemId;
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
-      }
-
-      const result = await PlaylistService.addVoteToTrack(
-        String(playlistId),
-        String(itemId),
-        String(userId),
-      );
-
-      if (!result?.hasRemoved) {
-        getIO().to(`playlist:${playlistId}`).emit('add_vote_to_track', {
-          playlistId,
-          itemId,
-          userId,
-        });
-      } else {
-        getIO().to(`playlist:${playlistId}`).emit('remove_vote_from_track', {
-          playlistId,
-          itemId,
-          userId,
-        });
-      }
-
-      if (result?.hasReordered) {
-        getIO().to(`playlist:${playlistId}`).emit('track_reordered', {
-          playlistId,
-          items: result.items,
-        });
-      }
-
-      return res.status(200).json({ success: true, items: result?.items });
-    } catch (error: any) {
-      console.error(
-        "Détail de l'erreur lors de l'ajout du vote au morceau :",
-        error,
-      );
-      if (error.message === 'Unauthorized') {
-        return res.status(403).json({
-          success: false,
-          error: 'Vous ne pouvez pas voter dans cette playlist.',
-        });
-      }
-
-      if (error.message === 'Playlist item not found') {
-        return res.status(404).json({
-          success: false,
-          error: 'Morceau introuvable dans cette playlist.',
-        });
-      }
-      if (error.code === 'P2002' || error.code === 'P2034') {
-        return res.status(409).json({
-          success: false,
-          error: 'Opération simultanée détectée, veuillez réessayer.',
-        });
-      }
-      return res
-        .status(500)
-        .json({ success: false, error: 'Erreur lors du vote' });
-    }
-  }
-
-  static async removeVoteFromTrack(req: Request, res: Response) {
-    try {
-      const playlistId = req.params.playlistId;
-      const itemId = req.params.itemId;
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-          debugUserObj: user,
-        });
-      }
-
-      const result = await PlaylistService.removeVoteFromTrack(
-        String(playlistId),
-        String(itemId),
-        String(userId),
-      );
-
-      getIO()
-        .to(`playlist:${playlistId}`)
-        .emit('remove_vote_from_track', {
-          playlistId: String(playlistId),
-          itemId: String(itemId),
-          userId: String(userId),
-        });
-
-      if (result?.hasReordered) {
-        getIO()
-          .to(`playlist:${playlistId}`)
-          .emit('track_reordered', {
-            playlistId: String(playlistId),
-            items: result.items,
-          });
-      }
-
-      return res.status(200).json({ success: true, items: result?.items });
-    } catch (error: any) {
-      if (error.message === 'Unauthorized') {
-        return res.status(403).json({
-          success: false,
-          error: 'Vous ne pouvez pas voter dans cette playlist.',
-        });
-      }
-
-      if (error.message === 'Playlist item not found') {
-        return res.status(404).json({
-          success: false,
-          error: 'Morceau introuvable dans cette playlist.',
-        });
-      }
-
-      return res.status(500).json({
-        success: false,
-        error: 'Erreur lors de la suppression du vote',
+    } catch (error) {
+      return fail(res, error, {
+        fallback: 'Erreur lors de la suppression du morceau',
+        unauthorized: 'Vous ne pouvez pas modifier cette playlist.',
+        notFound: 'Playlist introuvable.',
       });
     }
   }
 
-  static async getPlaylistWithtracks(req: Request, res: Response) {
+  static async addVoteToTrack(req: AuthRequest, res: Response) {
     try {
-      const { playlistId } = req.params;
+      const playlistId = String(req.params.playlistId);
+      const itemId = String(req.params.itemId);
+      const userId = uid(req);
 
-      const user = (req as any).user;
-      const userId = user?.userId;
+      const result = await PlaylistService.addVoteToTrack(playlistId, itemId, userId);
+      const room = getIO().to(`playlist:${playlistId}`);
 
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-        });
+      room.emit(result.hasRemoved ? 'remove_vote_from_track' : 'add_vote_to_track', {
+        playlistId,
+        itemId,
+        userId,
+      });
+      if (result.hasReordered) {
+        room.emit('track_reordered', { playlistId, items: result.items });
       }
 
-      const playlist =
-        await PlaylistService.getPlaylistWithtracks(
-          String(playlistId),
-          String(userId),
-        );
+      return res.status(200).json({ success: true, items: result.items });
+    } catch (error) {
+      return voteFail(res, error, 'Erreur lors du vote');
+    }
+  }
 
+  static async removeVoteFromTrack(req: AuthRequest, res: Response) {
+    try {
+      const playlistId = String(req.params.playlistId);
+      const itemId = String(req.params.itemId);
+      const userId = uid(req);
+
+      const result = await PlaylistService.removeVoteFromTrack(playlistId, itemId, userId);
+      const room = getIO().to(`playlist:${playlistId}`);
+
+      room.emit('remove_vote_from_track', { playlistId, itemId, userId });
+      if (result.hasReordered) {
+        room.emit('track_reordered', { playlistId, items: result.items });
+      }
+
+      return res.status(200).json({ success: true, items: result.items });
+    } catch (error) {
+      return voteFail(res, error, 'Erreur lors de la suppression du vote');
+    }
+  }
+
+  static async getPlaylistWithtracks(req: AuthRequest, res: Response) {
+    try {
+      const playlist = await PlaylistService.getPlaylistWithtracks(
+        String(req.params.playlistId),
+        uid(req),
+      );
       return res.status(200).json(playlist);
-    } catch (error: any) {
-      if (error.message === 'Playlist not found') {
-        return res.status(404).json({
-          error: 'Playlist introuvable.',
-        });
-      }
-
-      if (error.message === 'Unauthorized') {
-        return res.status(403).json({
-          error: 'Accès interdit.',
-        });
-      }
-
-      return res.status(500).json({
-        error: 'Erreur lors de la récupération',
+    } catch (error) {
+      return fail(res, error, {
+        fallback: 'Erreur lors de la récupération',
+        unauthorized: 'Accès interdit.',
+        notFound: 'Playlist introuvable.',
       });
     }
   }
 
-  static async getMembers(req: Request, res: Response) {
+  static async getMembers(req: AuthRequest, res: Response) {
     try {
-      const { playlistId } = req.params;
-
-      const user = (req as any).user;
-      const userId = user?.userId;
-
-      if (!userId) {
-        return res.status(401).json({
-          error: 'Utilisateur non identifié dans le token',
-        });
-      }
-
       const members = await PlaylistService.getPlaylistMembers(
-        String(playlistId),
-        String(userId),
+        String(req.params.playlistId),
+        uid(req),
       );
-
       return res.status(200).json(members);
-    } catch (error: any) {
-      if (error.message === 'Playlist not found') {
-        return res.status(404).json({
-          error: 'Playlist introuvable.',
-        });
-      }
-
-      if (error.message === 'Unauthorized') {
-        return res.status(403).json({
-          error: 'Seul le propriétaire peut voir les membres.',
-        });
-      }
-
-      return res.status(500).json({
-        error: 'Erreur lors de la récupération des membres.',
+    } catch (error) {
+      return fail(res, error, {
+        fallback: 'Erreur lors de la récupération des membres.',
+        unauthorized: 'Seul le propriétaire peut voir les membres.',
+        notFound: 'Playlist introuvable.',
       });
     }
   }
+}
+
+// Les réponses de vote gardent le champ `success` attendu par le mobile.
+function voteFail(res: Response, error: any, fallback: string) {
+  return fail(res, error, {
+    fallback,
+    extra: { success: false },
+    unauthorized: 'Vous ne pouvez pas voter dans cette playlist.',
+    notFound: 'Morceau ou vote introuvable dans cette playlist.',
+  });
 }
