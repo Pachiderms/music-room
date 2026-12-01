@@ -11,6 +11,7 @@
     "expo": "~57.0.19",
     "expo-clipboard": "^57.0.1",
     "expo-constants": "~57.0.25",
+    "expo-dev-client": "~57.0.22",
     "expo-device": "~57.0.2",
     "expo-status-bar": "~57.0.1",
     "react": "19.2.3",
