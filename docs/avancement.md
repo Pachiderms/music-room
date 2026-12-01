@@ -391,6 +391,28 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 
 **Tests en local** : `npm audit` 0 des deux côtés, `npm ci`, build backend, `tsc` mobile, 146/146 tests backend (base PostgreSQL jetable), 14 tests mobiles. Pas de mutation : aucun code applicatif modifié.
 
+### Skill de test avec Expo Go (2026-12-01)
+
+**Pourquoi** : le premier test sur téléphone a demandé beaucoup d'allers-retours (mot de passe PostgreSQL d'un ancien volume, IP Wi-Fi sous WSL en mode « mirrored », pare-feu Hyper-V, module Google natif absent d'Expo Go, Metro lancé en mode CI, `pkill` qui tue son propre shell). Ce savoir est maintenant dans le dépôt.
+
+**Ce qui change** :
+
+- `.claude/skills/expo-go-test/SKILL.md` : skill de projet (identifié comme aide à l'outillage, rédigé avec l'IA, à relire). Déroulé en 10 étapes (mise à jour, `.env`, IP, base, backend, Metro, diagnostic, guidage, preuve), règles de sécurité et tableau de dépannage symptôme → cause → action. Sépare ce que l'assistant lance de ce que l'utilisateur doit faire (PowerShell administrateur, téléphone).
+- `scripts/expo-go-check.sh [ip]` : diagnostic en **lecture seule**, utilisable sans l'assistant. Contrôle PostgreSQL, backend, Metro, manifeste (l'URL annoncée est l'IP LAN), compilation du bundle, `mobile/.env`, module Google optionnel, pare-feu Hyper-V (ports 8081 et 3000) et profil réseau sous WSL, et, avec `BACKEND_LOG`, la présence d'une requête de téléphone dans le journal. Code de sortie 0 ou 1, une action proposée par contrôle en échec.
+
+**Choix** : règle Hyper-V limitée aux ports 8081 et 3000 plutôt que `DefaultInboundAction Allow` (ce dernier ouvrirait aussi PostgreSQL et Mailpit à tout le réseau). Les contrôles déterministes sont dans un script plutôt que dans le texte du skill : ils sont testables et réutilisables.
+
+**Alternatives écartées** : `--tunnel` (service tiers, ngrok) ; skill seul sans script (non testable) ; script qui démarre aussi les services (effets de bord, et `make dev` fait déjà une partie du travail).
+
+**Limites** :
+
+- Conçu pour WSL en mode « mirrored » et pour un téléphone Android ; les contrôles Windows sont ignorés hors WSL.
+- Le script prouve que Metro et le backend sont joignables depuis le PC, pas depuis le téléphone ; seule la ligne « Téléphone » (journal du backend) le prouve.
+- Le script n'est pas dans la CI (il exige Metro, le backend et Windows).
+
+**Tests en local** : `bash -n`, exécution sur l'environnement réel (exit 0, 11 contrôles OK) et sur une IP sans service (exit 1, une action par échec), détecteur de secrets.
+
+**Mutations** (4, annulées, aucune commitée), toutes détectées par les deux scénarios (sain attendu à 0, IP sans service attendue à 1) : `ko()` ne fait plus échouer le script (le scénario défaillant renvoie 0) ; test du manifeste inversé (le scénario sain échoue) ; mauvais motif pour `loadOptional` (idem) ; mauvais port du backend (idem).
 ### Build de développement Android (2026-12-01)
 
 **Pourquoi** : Expo Go ne contient pas le module natif de connexion Google (`react-native-nitro-google-signin`). Pour tester Google Sign-In, il faut un build de développement : une APK de debug qui embarque le module et se connecte à Metro.
