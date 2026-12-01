@@ -413,3 +413,24 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **Tests en local** : `bash -n`, exécution sur l'environnement réel (exit 0, 11 contrôles OK) et sur une IP sans service (exit 1, une action par échec), détecteur de secrets.
 
 **Mutations** (4, annulées, aucune commitée), toutes détectées par les deux scénarios (sain attendu à 0, IP sans service attendue à 1) : `ko()` ne fait plus échouer le script (le scénario défaillant renvoie 0) ; test du manifeste inversé (le scénario sain échoue) ; mauvais motif pour `loadOptional` (idem) ; mauvais port du backend (idem).
+### Build de développement Android (2026-12-01)
+
+**Pourquoi** : Expo Go ne contient pas le module natif de connexion Google (`react-native-nitro-google-signin`). Pour tester Google Sign-In, il faut un build de développement : une APK de debug qui embarque le module et se connecte à Metro.
+
+**Ce qui change** : dépendance `expo-dev-client` ; cibles `make android-build` (prebuild, puis `gradlew assembleDebug`, arm64) et `make dev-client` (Metro en mode client de développement). Le dossier `mobile/android/` est généré et reste ignoré par git.
+
+**Alternatives écartées** : EAS Build (cloud : quota gratuit limité, compte requis, contraire à la règle « aucun service pouvant facturer ») ; `expo run:android` seul (même résultat, mais sans étape reproductible dans le Makefile).
+
+**Prérequis machine** (hors dépôt) : JDK 17 ; SDK Android avec `platforms;android-36`, `build-tools;36.0.0` et les licences acceptées ; `ANDROID_HOME` défini. Le premier build prend environ 8 minutes (téléchargement du NDK et de CMake par Gradle).
+
+**Installation sur téléphone** : activer le débogage USB, `adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk` (depuis Windows avec WSL : `adb.exe`), lancer `make dev-client`, saisir l'adresse de Metro dans l'app. Le back-end est joint via `EXPO_PUBLIC_API_URL` (`mobile/.env`, ignoré par git). Sous WSL en mode mirrored, une règle de pare-feu Hyper-V doit autoriser les ports 8081 et 3000.
+
+**Google Sign-In** : il faut un client OAuth **Android** (console Google) avec le package `com.musicroom.app` et l'empreinte SHA-1 de la clé de signature. La clé de debug est générée par le prebuild ; son SHA-1 n'est pas un secret. Un build de production devra utiliser une autre clé.
+
+**Limites** :
+
+- Non vérifié sur appareil : l'installation de l'APK et Google Sign-In (la console Google n'est pas configurée).
+- Android uniquement ; iOS exige macOS et un compte développeur.
+- Le build n'est pas dans la CI (SDK Android lourd, minutes comptées).
+
+**Tests en local** : `npm audit` 0, `tsc` mobile, 14 tests mobiles, `make -n android-build`, build réel `assembleDebug` réussi (APK de 73 Mo). Pas de mutation : aucune logique applicative modifiée.
