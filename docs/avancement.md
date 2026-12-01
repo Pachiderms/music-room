@@ -434,3 +434,23 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 - Le build n'est pas dans la CI (SDK Android lourd, minutes comptées).
 
 **Tests en local** : `npm audit` 0, `tsc` mobile, 14 tests mobiles, `make -n android-build`, build réel `assembleDebug` réussi (APK de 73 Mo). Pas de mutation : aucune logique applicative modifiée.
+
+### Skill d'arrêt et de nettoyage Expo Go (2026-12-01)
+
+**Pourquoi** : le test Expo Go laisse des processus (Metro, backend, observateur `tsx watch` orphelin), des conteneurs, des ports ouverts, une URL d'API spécifique dans `mobile/.env` et une règle de pare-feu Windows. Lors du premier arrêt à la main, deux processus `tsx watch` orphelins sont restés, sans port ouvert.
+
+**Ce qui change** :
+
+- `scripts/expo-go-stop.sh [--dry-run] [--clean]` : arrête Metro et le backend **par PID**, uniquement si le répertoire courant du processus est dans le dépôt (jamais `pkill -f`, qui peut tuer son propre shell) ; `docker compose down` (la base est conservée) ; vérifie les ports 3000, 8081, 5432 et 8025 (code de sortie 1 si l'un reste occupé). `--dry-run` n'agit pas. `--clean` remet `EXPO_PUBLIC_API_URL` de `mobile/.env` par défaut et signale la règle de pare-feu Hyper-V `MusicRoomWSL`.
+- `scripts/test-expo-go-stop.sh` : 6 scénarios avec de faux serveurs (simulation sans effet, arrêt réel, processus extérieur épargné, code de sortie, `--clean`, `.env` conservé sans `--clean`).
+- `.claude/skills/expo-go-stop/SKILL.md` : skill associé, qui sépare ce que l'assistant fait de ce que seul l'utilisateur peut faire (retirer la règle de pare-feu : droits administrateur).
+
+**Décisions** : le nettoyage ne supprime jamais la base ni les `.env` (`make clean` reste une action explicite, après confirmation). Un processus hors du dépôt qui occupe un port est signalé, pas tué. La règle de pare-feu n'est pas retirée par le script : elle exige PowerShell administrateur.
+
+**Alternatives écartées** : `pkill -f` ; `SIGKILL` par défaut (laisse le temps d'un arrêt propre) ; `--clean` qui exécute `make clean` (perte de données) ; ajouter le test à la CI (dépend de ports locaux et de `node`/`ss`).
+
+**Limites** : conçu pour Linux/WSL (`ss`, `/proc`). Le script ne retire pas la règle de pare-feu Windows. Test hors CI.
+
+**Tests en local** : `bash -n`, 6/6 scénarios de `test-expo-go-stop.sh`, exécution réelle de `--clean` sur l'environnement (Metro, backend et conteneurs arrêtés), détecteur de secrets.
+
+**Mutations** (5, annulées, aucune commitée), toutes détectées par `test-expo-go-stop.sh` : contrôle du dépôt retiré (un processus extérieur est tué : 2 échecs) ; `--dry-run` tue quand même (1) ; aucun processus arrêté (1) ; `--clean` ne modifie plus `mobile/.env` (1) ; un port occupé ne fait plus échouer (1).
