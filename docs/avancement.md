@@ -157,6 +157,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | Étape 3 bis : déconnexion mobile | Claude | PR #18 mergée (dans #17) |
 | 2026-11-30 | Étape 4 : journal des actions (plateforme, appareil, version) | Claude | PR #19 mergée (dans #17) |
 | 2026-11-30 | Correctif issue #10 : doublons de morceaux | Claude | À faire |
+| 2026-12-01 | Skills et scripts Expo Go (`expo-go-test`, `expo-go-stop`), guide `docs/guide.md` | Claude | PR #24 mergée ; #25 et le guide à relire |
 
 ## Journal des étapes
 
@@ -434,3 +435,15 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 - Le build n'est pas dans la CI (SDK Android lourd, minutes comptées).
 
 **Tests en local** : `npm audit` 0, `tsc` mobile, 14 tests mobiles, `make -n android-build`, build réel `assembleDebug` réussi (APK de 73 Mo). Pas de mutation : aucune logique applicative modifiée.
+
+### Guide d'utilisation de Claude Code (2026-12-01)
+
+**Pourquoi** : les règles, les skills, les commandes de test et les pièges rencontrés étaient dispersés entre `CLAUDE.md`, ce document et l'historique des PR. Un nouveau membre de l'équipe (ou une nouvelle session) devait tout redécouvrir.
+
+**Ce qui change** : `docs/guide.md`, un guide en 8 parties : démarrage rapide, règles appliquées par Claude Code, skills disponibles et création d'un skill, commandes de test (dont tester sans effacer la base de développement) et méthode de mutation, déroulé d'une étape, bonnes pratiques, pièges déjà rencontrés, index des fichiers.
+
+**Choix** : le guide renvoie à `CLAUDE.md` pour les règles de fond (il ne les remplace pas, `CLAUDE.md` fait foi) afin d'éviter deux sources de vérité. Les commandes ont été relevées dans le `Makefile`, les `package.json` et la CI au moment de l'écriture.
+
+**Limites** : le skill `expo-go-stop` y est décrit alors qu'il arrive avec la PR #25 ; le guide devra suivre les évolutions des commandes et des skills. Rédigé avec l'IA, à relire.
+
+**Tests** : documentation seulement. Détecteur de secrets lancé ; liens relatifs et commandes recoupés avec le dépôt. Pas de mutation : aucun code modifié.
