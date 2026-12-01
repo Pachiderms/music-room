@@ -364,3 +364,15 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **Tests en local** (CI GitHub bloquée, jugée équivalente) : base PostgreSQL 16 jetable, migrations, aucune dérive, build, **146/146 tests** (12 ajoutés dans `playlist_duplicates.ts`), `npm audit` 0, build Docker, détecteur de secrets. Migration rejouée sur une base contenant des doublons.
 
 **Mutations** (6, annulées, aucune commitée), toutes détectées : gestion de la violation de contrainte retirée (1 échec), `ON CONFLICT DO NOTHING` remplacé (1), contrôle de l'URL Deezer retiré (2), diffusion Socket.IO non protégée (7), mapping 409 retiré (2), contrainte unique supprimée en base (4).
+
+### Correctif de dépendance : `cross-spawn` (2026-12-01)
+
+**Constat** : la CI GitHub (enfin exécutée) échoue sur `main` depuis la PR #20, à l'étape « Audit des dépendances (bloquant) », backend et mobile. Un avis de sécurité publié depuis a classé `cross-spawn` 7.0.0 à 7.0.6 en critique (GHSA-ghv9-86vm-4v8m : injection de commande sous Windows via des fichiers batch). Dépendance transitive de développement.
+
+**Ce qui change** : `npm audit fix --package-lock-only` dans `backend/` et `mobile/` : `cross-spawn` passe de 7.0.6 à 7.1.2. Seuls les deux lockfiles changent, aucun `package.json`.
+
+**Alternative écartée** : rendre l'audit informatif pour retrouver une CI verte. Cela masquerait une vraie alerte au lieu de la corriger.
+
+**Limites** : un nouvel avis peut faire échouer l'audit à tout moment, sans changement de code. C'est le comportement voulu d'un audit bloquant.
+
+**Tests en local** : `npm audit` 0 des deux côtés, `npm ci`, build backend, `tsc` mobile, 146/146 tests backend (base PostgreSQL jetable), 14 tests mobiles. Pas de mutation : aucun code applicatif modifié.
