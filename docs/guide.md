@@ -39,13 +39,13 @@ Les skills du projet sont dans `.claude/skills/<nom>/SKILL.md`, versionnés avec
 | Skill | Quand l'utiliser | Ce qu'il fait |
 | --- | --- | --- |
 | `expo-go-test` | « tester avec Expo Go », « lancer l'app sur mon téléphone », une erreur dans Expo Go | Met à jour `main`, crée les `.env`, détecte l'IP LAN, lance base, backend et Metro, lance `scripts/expo-go-check.sh`, guide l'utilisateur et contient un tableau de dépannage |
-| `expo-go-stop` *(PR #25, à merger)* | « j'ai fini de tester », « libère les ports », « nettoie » | Arrête Metro et le backend par PID, `docker compose down`, vérifie les ports ; `--clean` remet `mobile/.env` par défaut |
+| `expo-go-stop` | « j'ai fini de tester », « libère les ports », « nettoie » | Arrête Metro et le backend par PID, `docker compose down`, vérifie les ports ; `--clean` remet `mobile/.env` par défaut |
 
 Les scripts derrière les skills s'utilisent aussi seuls :
 
 ```bash
 scripts/expo-go-check.sh [ip]                 # diagnostic lecture seule (code de sortie 0 ou 1)
-scripts/expo-go-stop.sh [--dry-run] [--clean] # arrêt et nettoyage (après le merge de la PR #25)
+scripts/expo-go-stop.sh [--dry-run] [--clean] # arrêt et nettoyage
 ```
 
 `/plan` met Claude Code en mode plan : il explore et propose un plan sans rien modifier, jusqu'à votre approbation. Utile avant une étape qui touche plusieurs couches.
