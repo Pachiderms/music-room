@@ -53,4 +53,17 @@ fclean:
 # Repart complètement de zéro
 re: fclean install all
 
-.PHONY: env all install migrate dev test down clean fclean re
+# Build de développement Android (APK debug, arm64) : module Google natif inclus.
+# Prérequis : JDK 17 et SDK Android (ANDROID_HOME), voir docs/avancement.md.
+android-build: env
+	@test -n "$$ANDROID_HOME" || { echo "ANDROID_HOME non défini"; exit 1; }
+	cd mobile && npx expo prebuild --platform android --no-install
+	echo "sdk.dir=$$ANDROID_HOME" > mobile/android/local.properties
+	cd mobile/android && ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a
+	@echo "APK : mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+
+# Metro pour le build de développement (adresse LAN : REACT_NATIVE_PACKAGER_HOSTNAME=<ip>)
+dev-client:
+	cd mobile && npx expo start --dev-client
+
+.PHONY: env all install migrate dev test down clean fclean re android-build dev-client
