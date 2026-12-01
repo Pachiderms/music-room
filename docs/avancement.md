@@ -365,6 +365,20 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 
 **Mutations** (6, annulées, aucune commitée), toutes détectées : gestion de la violation de contrainte retirée (1 échec), `ON CONFLICT DO NOTHING` remplacé (1), contrôle de l'URL Deezer retiré (2), diffusion Socket.IO non protégée (7), mapping 409 retiré (2), contrainte unique supprimée en base (4).
 
+### Correctif mobile : app utilisable sans module Google natif (2026-12-01)
+
+**Constat** : dans Expo Go, l'app plantait au démarrage (`Failed to get NitroModules`). Le module `react-native-nitro-google-signin` est natif et absent d'Expo Go ; il était importé statiquement, donc son échec de chargement faisait tomber toute l'app.
+
+**Ce qui change** : le module est chargé via `loadOptional` (`mobile/src/optionalModule.ts`). S'il est absent, le bouton « Continue with Google » n'est pas affiché et le reste de l'app (connexion e-mail et mot de passe, playlists) fonctionne. Avec un build de développement, le module est présent et le comportement ne change pas.
+
+**Alternatives écartées** : détecter Expo Go via `expo-constants` (dépend d'une API d'environnement, et ne couvre pas les autres cas où le module manque) ; retirer Google Sign-In (le sujet prévoit la connexion sociale).
+
+**Limites** : la connexion Google reste à tester sur un build de développement. Non vérifié sur Expo Go en conditions automatisées : le correctif a été essayé à la main sur un téléphone Android.
+
+**Tests en local** (CI GitHub bloquée, jugée équivalente) : `tsc` mobile, 17 tests mobiles (3 ajoutés dans `optionalModule.test.ts`).
+
+**Mutations** (2, annulées, aucune commitée), toutes détectées : l'erreur de chargement n'est plus avalée (1 échec) ; `loadOptional` renvoie toujours `null` (2 échecs).
+
 ### Correctif de dépendance : `cross-spawn` (2026-12-01)
 
 **Constat** : la CI GitHub (enfin exécutée) échoue sur `main` depuis la PR #20, à l'étape « Audit des dépendances (bloquant) », backend et mobile. Un avis de sécurité publié depuis a classé `cross-spawn` 7.0.0 à 7.0.6 en critique (GHSA-ghv9-86vm-4v8m : injection de commande sous Windows via des fichiers batch). Dépendance transitive de développement.
