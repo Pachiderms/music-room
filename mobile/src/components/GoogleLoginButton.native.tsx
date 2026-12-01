@@ -1,25 +1,28 @@
 import React from "react";
 import { Button } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  GoogleOneTapSignIn,
-  isNoSavedCredentialFoundResponse,
-  isSuccessResponse,
-} from "react-native-nitro-google-signin";
+import type * as GoogleSignin from "react-native-nitro-google-signin";
 
 import { API_BASE_URL } from "../config";
 import { apiFetch } from "../api";
+import { loadOptional } from "../optionalModule";
 
 type Props = {
   onSuccess: () => void;
   onError: (message: string) => void;
 };
 
+// Module natif : absent d'Expo Go (il faut un build de développement).
+// Chargé de façon tolérante pour que le reste de l'app reste utilisable.
+const google: typeof GoogleSignin | null = loadOptional(
+  () => require("react-native-nitro-google-signin"),
+);
+
 const webClientId =
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 
-if (webClientId) {
-  GoogleOneTapSignIn.configure({
+if (google && webClientId) {
+  google.GoogleOneTapSignIn.configure({
     webClientId,
   });
 }
@@ -28,6 +31,13 @@ export function GoogleLoginButton({
   onSuccess,
   onError,
 }: Props) {
+  if (!google) return null;
+  const {
+    GoogleOneTapSignIn,
+    isNoSavedCredentialFoundResponse,
+    isSuccessResponse,
+  } = google;
+
   async function loginWithGoogle() {
     try {
       if (!webClientId) {
@@ -96,4 +106,4 @@ export function GoogleLoginButton({
       onPress={loginWithGoogle}
     />
   );
-}
+}
