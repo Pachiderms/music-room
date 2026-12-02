@@ -1,6 +1,6 @@
 # Avancement : Music Room
 
-Dernière mise à jour : 2026-11-30. Base : `main` au commit `8e9ab4f` ou ultérieur (historique réécrit). Le code applicatif analysé est celui de `8363012`.
+Dernière mise à jour : 2026-12-02. Base : `main` au commit `8e9ab4f` ou ultérieur (historique réécrit). Le code applicatif analysé est celui de `8363012`.
 
 Sources : `README.md`, sujet « Music Room » v6, lecture du code. Les constats viennent d'une lecture statique, sauf mention d'une vérification exécutée.
 
@@ -62,7 +62,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Exigence | État | Détail |
 | --- | --- | --- |
 | Back-end source de vérité (V.3) | 🟡 | Les modifications passent par l'API ; les métadonnées des morceaux sont reprises du client sans contrôle. |
-| Documentation de l'API (V.4) | ❌ | Pas de Swagger / OpenAPI ; choix REST + JSON à justifier. |
+| Documentation de l'API (V.4) | ✅ | OpenAPI 3.1 sur `/api/docs`, Socket.IO et choix REST + JSON dans [`api.md`](api.md) (étape 5). |
 | Adresse du back-end configurable (V.5) | 🟡 | `EXPO_PUBLIC_API_URL`, fixée au lancement ; pas de réglage dans l'application. |
 | Authentification sociale mobile (V.5) | 🟡 | Google natif ; non vérifiée sur appareil. |
 | Protection des données (V.6) | ✅ | JWT vérifié (HS256) et session révocable, rôles contrôlés dans les services, validation de toutes les entrées REST et Socket.IO, aucune fuite de hash ni de détail interne. Tests à l'appui (étape 3). |
@@ -108,7 +108,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | 3 ✅ | Durcissement de l'API | Validation, fuites, limitation de débit, sessions, CORS (PR #17) |
 | 3 bis ✅ | Déconnexion mobile | Le bouton révoque la session côté serveur ; premiers tests mobiles |
 | 4 ✅ | Logs | Plateforme, appareil, version sur chaque action (étape 4) |
-| 5 | Documentation API | OpenAPI / Swagger |
+| 5 ✅ | Documentation API | OpenAPI / Swagger |
 | 6 | Playlist Editor | Déplacement, concurrence, licences, découverte |
 | 7 | Track Vote | Événements, licences (invités, lieu et horaire), concurrence |
 | 8 | Comptes | Liaison sociale, profil, amis, préférences, liens d'e-mail configurables |
@@ -158,6 +158,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | Étape 4 : journal des actions (plateforme, appareil, version) | Claude | PR #19 mergée (dans #17) |
 | 2026-11-30 | Correctif issue #10 : doublons de morceaux | Claude | À faire |
 | 2026-12-01 | Skills et scripts Expo Go (`expo-go-test`, `expo-go-stop`), guide `docs/guide.md` | Claude | PR #24 mergée ; #25 et le guide à relire |
+| 2026-12-02 | Étape 5 : documentation de l'API (OpenAPI, Socket.IO) | Claude | À faire |
 
 ## Journal des étapes
 
@@ -467,3 +468,23 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **Limites** : le guide devra suivre les évolutions des commandes et des skills. Rédigé avec l'IA, à relire.
 
 **Tests** : documentation seulement. Détecteur de secrets lancé ; liens relatifs et commandes recoupés avec le dépôt. Pas de mutation : aucun code modifié.
+
+### Étape 5 : documentation de l'API (2026-12-02)
+
+**Pourquoi** : le sujet (V.4) exige une API documentée (méthodes, entrées, sorties).
+
+**Ce qui change** : spécification OpenAPI 3.1 (`backend/src/openapi.ts`) servie sur `/api/openapi.json`, page Swagger UI sur `/api/docs`, `docs/api.md` (Socket.IO, justification de REST + JSON). Les entrées sont générées depuis les schémas zod ; les réponses sont écrites à la main. Dépendance ajoutée : `swagger-ui-dist` (Apache-2.0, fichiers statiques ; télémétrie `scarf` désactivée dans `package.json`). Mise à jour des lockfiles pour `ws` et `terser`.
+
+**Alternatives écartées** : annotations JSDoc (`swagger-jsdoc`), qui recopient les schémas ; générateur zod vers OpenAPI (dépendance de plus, `z.toJSONSchema` suffit) ; Swagger UI depuis un CDN (service tiers).
+
+**Limites** :
+
+- La documentation est publique, sans authentification.
+- Les réponses ne sont vérifiées que sur les routes de playlists, membres, votes et déconnexion ; pas sur l'inscription, la connexion, Google, la recherche ni les liens d'e-mail.
+- Les événements Socket.IO sont décrits à la main, sans test.
+- Les règles croisées (URL Deezer) ne figurent qu'en texte. La page n'a pas été essayée dans un navigateur, ni la spécification passée dans un validateur OpenAPI.
+- **`npm audit` échoue encore** (backend et mobile) : `engine.io-client` impose `ws` 8.21, visé par GHSA-37g9-w4hg-h9qr. Correctif à décider.
+
+**Tests en local** : base PostgreSQL 16 jetable, build, 151/151 tests backend (5 ajoutés dans `openapi.ts`), `tsc` mobile, 17 tests mobiles, détecteur de secrets.
+
+**Mutations** (7, annulées, aucune commitée), toutes détectées : route non documentée, protection non déclarée, champ de réponse oublié, code d'erreur oublié, contraintes d'entrée perdues, CSP forçant HTTPS, script en ligne.
