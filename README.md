@@ -148,6 +148,10 @@ EXPO_PUBLIC_API_URL=http://localhost:3000
 
 ---
 
+## Documentation de l'API
+
+Backend lancé : `http://localhost:3000/api/docs`. Événements Socket.IO et choix techniques : [`docs/api.md`](docs/api.md).
+
 ## Journal des actions
 
 Chaque requête REST et chaque événement Socket.IO écrit une ligne JSON sur la sortie standard du backend (`docker compose logs -f backend`), avec la plateforme, l'appareil et la version de l'application envoyés par le mobile (`X-Client-Platform`, `X-Client-Device`, `X-Client-App-Version`), l'utilisateur, la route, le statut et la durée. Les mots de passe, jetons, corps de requête et query strings n'y figurent jamais.

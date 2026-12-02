@@ -21,6 +21,7 @@
     "@types/nodemailer": "^8.0.1",
     "@types/pg": "^8.23.1",
     "@types/socket.io": "^3.0.2",
+    "@types/swagger-ui-dist": "^3.30.6",
     "dotenv": "^17.4.2",
     "prettier": "^3.9.6",
     "prisma": "^7.10.0",
@@ -41,11 +42,15 @@
     "nodemailer": "^10.0.0",
     "pg": "^8.23.0",
     "socket.io": "^4.8.3",
+    "swagger-ui-dist": "^5.36.0",
     "zod": "^4.6.7"
   },
   "overrides": {
     "deepmerge-ts": "^8.0.0",
     "effect": "^3.22.5",
     "mysql2": "^3.22.0"
+  },
+  "scarfSettings": {
+    "enabled": false
   }
 }

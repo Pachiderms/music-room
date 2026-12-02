@@ -9,6 +9,15 @@ import authRoutes from './routes/authRoutes';
 import trackRoutes from './routes/trackRoutes';
 import playlistRoutes from './routes/playlistRoutes';
 import userRoutes from './routes/userRoutes';
+import docsRoutes from './routes/docsRoutes';
+
+// Routeurs métier : chacune de leurs routes doit figurer dans openapi.ts (test/openapi.ts).
+export const apiRouters = [
+  ['/api/auth', authRoutes],
+  ['/api/tracks', trackRoutes],
+  ['/api/playlists', playlistRoutes],
+  ['/api/users', userRoutes],
+] as const;
 
 export function createApp() {
   const app = express();
@@ -30,10 +39,8 @@ export function createApp() {
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api', limits.global);
-  app.use('/api/auth', authRoutes);
-  app.use('/api/tracks', trackRoutes);
-  app.use('/api/playlists', playlistRoutes);
-  app.use('/api/users', userRoutes);
+  app.use('/api', docsRoutes);
+  for (const [prefix, router] of apiRouters) app.use(prefix, router);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Route introuvable.' });
