@@ -143,8 +143,6 @@ export function LibraryScreen({ navigation }: Props) {
           <Field label="TITLE" value={title} onChangeText={setTitle} onSubmitEditing={create} autoFocus />
           <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8, marginLeft: -14 }}>
             <Key label={isPublic ? "PUBLIC" : "PRIVATE"} grey onPress={() => setIsPublic(!isPublic)} square />
-            <View style={{ flex: 1 }} />
-            <Key label="CREATE" variant="solid" onPress={create} />
           </View>
           {asEvent && features.events ? (
             <View style={{ marginTop: 8 }}>
@@ -159,7 +157,7 @@ export function LibraryScreen({ navigation }: Props) {
                   <Field label="VOTING FROM · YYYY-MM-DD HH:MM" value={startText} onChangeText={setStartText} autoCapitalize="none" />
                   <Field label="VOTING UNTIL · YYYY-MM-DD HH:MM" value={endText} onChangeText={setEndText} autoCapitalize="none" />
                   <Field label="RADIUS · METERS" value={radius} onChangeText={setRadius} keyboardType="number-pad" />
-                  <View style={{ marginLeft: -14, marginTop: 8 }}>
+                  <View style={{ marginLeft: -14, marginTop: 8, alignItems: "flex-start" }}>
                     <Key label={place ? "PLACE SET · UPDATE" : "USE MY POSITION AS THE PLACE"} grey onPress={useMyPosition} />
                   </View>
                 </>
@@ -167,13 +165,16 @@ export function LibraryScreen({ navigation }: Props) {
             </View>
           ) : null}
           {features.events ? (
-            <View style={{ marginLeft: -14, marginTop: 4 }}>
+            <View style={{ marginLeft: -14, marginTop: 4, alignItems: "flex-start" }}>
               <Key label={asEvent ? "EVENT WITH VOTE RULES" : "PLAIN PLAYLIST"} grey onPress={() => setAsEvent(!asEvent)} square />
             </View>
           ) : (
             <Txt grey size={10} style={{ marginTop: 10 }}>EVENTS WITH GEO / TIME VOTING: UNAVAILABLE, BACK-END REQUIRED.</Txt>
           )}
           <Notice text={formError} error />
+          <View style={{ marginTop: 20, alignSelf: "flex-start" }}>
+            <Key label="CREATE" variant="solid" onPress={create} />
+          </View>
         </View>
       ) : null}
 

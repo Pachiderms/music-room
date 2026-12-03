@@ -9,6 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { useBackend } from "../context/BackendContext";
 import { usePlayer } from "../context/PlayerContext";
 import { DEFAULT_API_URL } from "../config";
+import { apiFetch } from "../api";
 import { isSecure, normalizeApiUrl } from "../lib/apiUrl";
 import { RootStackParamList } from "../navigation/types";
 import { checkBackend } from "../services/backendCheck";
@@ -40,7 +41,7 @@ export function SettingsScreen({ navigation }: Props) {
     if (!clean) return report("Adresse invalide : http://hôte:port ou https://hôte.");
     setBusy(true);
     report("");
-    const result = await checkBackend(clean, fetch);
+    const result = await checkBackend(clean, apiFetch) // avec l'identité du client, comme toute requête;
     setBusy(false);
     report(result.ok ? "Back-end Music Room joignable." : result.reason, result.ok);
   }

@@ -17,6 +17,11 @@ describe("vérification du back-end", () => {
     assert.equal((await checkBackend("http://x", reply(404, { message: "nope" }))).ok, false);
   });
 
+  it("refuse un autre statut même avec un JSON { error } (ex. 500 d'un autre serveur)", async () => {
+    assert.equal((await checkBackend("http://x", reply(500, { error: "boom" }))).ok, false);
+    assert.equal((await checkBackend("http://x", reply(200, { error: "x" }))).ok, false);
+  });
+
   it("signale un serveur injoignable", async () => {
     const down = (async () => { throw new TypeError("Network request failed"); }) as unknown as typeof fetch;
     const result = await checkBackend("http://x", down);

@@ -53,6 +53,10 @@ export function Ruler({ position, duration, enabled, onSeek }: RulerProps) {
         accessibilityRole="adjustable"
         accessibilityLabel="Position dans le morceau"
         accessibilityValue={canSeek ? { min: 0, max: Math.round(duration), now: Math.round(shown) } : undefined}
+        // Équivalent pour le web, où accessibilityValue n'est pas relayé au navigateur.
+        aria-valuemin={canSeek ? 0 : undefined}
+        aria-valuemax={canSeek ? Math.round(duration) : undefined}
+        aria-valuenow={canSeek ? Math.round(shown) : undefined}
         style={{ height: 42, opacity: enabled ? 1 : 0.35 }}
       >
         <View pointerEvents="none" style={{ flex: 1, flexDirection: "row", alignItems: "flex-end", paddingBottom: 6 }}>
