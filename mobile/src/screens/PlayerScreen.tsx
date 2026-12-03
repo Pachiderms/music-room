@@ -3,29 +3,29 @@ import { Linking, Pressable, View } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { Sleeve } from "../components/objects/Sleeve";
+import { Ruler } from "../components/Ruler";
 import { Screen, EDGE } from "../components/Screen";
 import { TopBar } from "../components/TopBar";
-import { Hair, Key, Notice, Txt } from "../components/ui";
+import { Hair, Key, Txt } from "../components/ui";
 import { usePlayer } from "../context/PlayerContext";
-import { useRoom } from "../hooks/useRoom";
 import { catalogCode, formatDuration, pad2 } from "../lib/format";
+import { STATE_MESSAGE } from "../lib/playback";
 import { tintFromId } from "../lib/tint";
 import { RootStackParamList } from "../navigation/types";
 import { colors } from "../theme";
+import { PlaylistItem } from "../types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Player">;
 type Tab = "info" | "queue" | null;
 
-// Le Player du concept G : la pochette devient un objet posé, mêmes commandes en texte nu.
-// Il n'y a PAS de lecture audio : le back-end ne fournit aucun extrait (voir docs/avancement.md).
-// Le bouton central ouvre donc le morceau chez Deezer, et aucune durée écoulée n'est simulée.
+// Le Player du concept G : la pochette est un objet posé, mêmes commandes en texte nu que la
+// Room. L'état (lecture, temps, file) vient de PlayerContext : c'est le même que celui du
+// mini-lecteur et du Cinema Mode, donc la lecture continue quand on change d'écran.
 export function PlayerScreen({ navigation }: Props) {
-  const { current, select } = usePlayer();
-  const { items } = useRoom(current?.roomId ?? null); // file d'attente à jour en temps réel
+  const { current, queue, index, state, position, duration, toggle, next, previous, seek, select } = usePlayer();
   const [tab, setTab] = useState<Tab>(null);
-  const [message, setMessage] = useState("");
 
-  // Plus rien sur la platine (ex. mini-lecteur fermé) : retour à l'écran précédent.
+  // Plus rien sur la platine (mini-lecteur fermé, déconnexion) : retour à l'écran précédent.
   useEffect(() => {
     if (!current) navigation.goBack();
   }, [current, navigation]);
@@ -33,61 +33,64 @@ export function PlayerScreen({ navigation }: Props) {
   if (!current) return <Screen><View /></Screen>;
 
   const { track } = current.item;
-  const tint = tintFromId(track.id);
-  // La ligne courante est cherchée dans la liste à jour : son rang peut changer avec les votes.
-  const queue = items.length > 0 ? items : [current.item];
-  const index = Math.max(0, queue.findIndex((i) => i.id === current.item.id));
   const code = catalogCode("MX", current.roomId);
-
-  function go(offset: number) {
-    const target = queue[index + offset];
-    if (target) select({ ...current!, item: target });
-  }
-
-  async function openProvider() {
-    try {
-      await Linking.openURL(track.url);
-      setMessage("");
-    } catch {
-      setMessage("Impossible d'ouvrir le lien du morceau.");
-    }
-  }
+  const rank = index >= 0 ? pad2(index + 1) : "--";
+  const message = STATE_MESSAGE[state];
+  const canPlay = state === "playing" || state === "paused";
 
   return (
     <Screen>
-      <TopBar onBack={navigation.goBack} center={`${code} / ${pad2(index + 1)}`} right={{ label: "CINEMA", outline: true, onPress: () => navigation.navigate("Cinema") }} />
+      <TopBar onBack={navigation.goBack} center={`${code} / ${rank}`} right={{ label: "CINEMA", outline: true, onPress: () => navigation.navigate("Cinema") }} />
 
-      {/* l'objet : pochette + vinyle, et la fiche technique à droite */}
-      <View style={{ paddingHorizontal: EDGE, marginTop: 48, height: 190, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
-        <Sleeve size={150} coverUrl={track.coverImageUrl} tint={tint} glow />
+      {/* l'objet : pochette + vinyle (il tourne quand le son joue vraiment) */}
+      <View style={{ paddingHorizontal: EDGE, marginTop: 40, height: 190, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
+        <Sleeve size={150} coverUrl={track.coverImageUrl} tint={tintFromId(track.id)} spin={state === "playing"} glow />
         <View style={{ alignItems: "flex-end", paddingBottom: 6 }}>
-          <Txt grey size={11}>{pad2(index + 1)} / {pad2(queue.length)}</Txt>
+          <Txt grey size={11}>{rank} / {pad2(queue.length)}</Txt>
           <Txt grey size={11}>{track.provider}</Txt>
           <Txt grey size={11}>{formatDuration(track.duration)}</Txt>
         </View>
       </View>
 
-      <View style={{ paddingHorizontal: EDGE, marginTop: 24 }}>
+      <View style={{ paddingHorizontal: EDGE, marginTop: 22 }}>
         <Txt size={18} style={{ lineHeight: 23, letterSpacing: 0.4 }}>{track.title}</Txt>
         <Txt size={13}>{track.artist}</Txt>
         <Txt grey size={11}>{[code, current.roomTitle, track.album].filter(Boolean).join(" / ")}</Txt>
       </View>
 
-      {/* commandes : PREV · OPEN · NEXT (OPEN est la touche pleine, comme PLAY dans le prototype) */}
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: EDGE - 14, marginTop: 36, gap: 8 }}>
-        <Key label="PREV" onPress={() => go(-1)} disabled={index === 0} />
-        <Key label="OPEN ON DEEZER" variant="solid" square onPress={openProvider} />
-        <Key label="NEXT" onPress={() => go(1)} disabled={index >= queue.length - 1} />
+      {/* règle graduée : temps réels du lecteur audio */}
+      <View style={{ paddingHorizontal: EDGE, marginTop: 24 }}>
+        <Ruler position={position} duration={duration} enabled={canPlay} onSeek={seek} />
       </View>
-      <View style={{ paddingHorizontal: EDGE }}>
-        <Notice text={message} error />
-        <Txt grey size={10} style={{ marginTop: 14 }}>NO AUDIO SOURCE YET: THE BACK-END PROVIDES NO PLAYABLE EXTRACT.</Txt>
+
+      {/* commandes : PREV · PLAY/PAUSE · NEXT */}
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: EDGE - 14, marginTop: 8, gap: 8 }}>
+        <Key label="PREV" onPress={previous} />
+        <Key
+          label={state === "playing" ? "PAUSE" : state === "loading" ? "..." : "PLAY"}
+          variant="solid"
+          square={state === "playing"}
+          disabled={!canPlay}
+          onPress={toggle}
+          style={{ minWidth: 110 }}
+        />
+        <Key label="NEXT" onPress={next} />
       </View>
+      {message ? (
+        <Txt grey={state !== "error"} size={10} style={{ paddingHorizontal: EDGE, marginTop: 10, color: state === "error" ? colors.error : undefined }}>
+          {message}
+        </Txt>
+      ) : null}
 
       {/* panneau INFO / QUEUE */}
       {tab ? (
-        <View style={{ position: "absolute", top: 330, bottom: 52, left: 0, right: 0, backgroundColor: colors.paper }}>
-          <PanelContent tab={tab} queue={queue} currentId={current.item.id} onPick={(i) => { select({ ...current, item: i }); setTab(null); }} />
+        <View style={{ position: "absolute", top: 120, bottom: 52, left: 0, right: 0, backgroundColor: colors.paper }}>
+          <Txt grey size={11} style={{ paddingHorizontal: EDGE, paddingTop: 12, paddingBottom: 6 }}>{tab === "info" ? "INFO" : "QUEUE · SERVER ORDER"}</Txt>
+          {tab === "queue" ? (
+            <Queue queue={queue} currentId={current.item.id} onPick={(i) => { select({ ...current, item: i }); setTab(null); }} />
+          ) : (
+            <Info item={current.item} />
+          )}
         </View>
       ) : null}
       <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: colors.paper }}>
@@ -104,30 +107,32 @@ export function PlayerScreen({ navigation }: Props) {
   );
 }
 
-function PanelContent({ tab, queue, currentId, onPick }: { tab: "info" | "queue"; queue: ReturnType<typeof useRoom>["items"]; currentId: string; onPick: (i: ReturnType<typeof useRoom>["items"][number]) => void }) {
-  if (tab === "queue") {
-    return (
-      <View>
-        {queue.map((item, i) => (
-          <Pressable key={item.id} accessibilityRole="button" onPress={() => onPick(item)}>
-            <Hair />
-            <View style={{ flexDirection: "row", paddingHorizontal: EDGE, paddingVertical: 10, minHeight: 44, alignItems: "center", backgroundColor: item.id === currentId ? colors.wash : "transparent" }}>
-              <Txt grey size={11} style={{ width: 28 }}>{pad2(i + 1)}</Txt>
-              <Txt numberOfLines={1} style={{ flex: 1 }}>{item.track.title}</Txt>
-              <Txt grey size={11}>+{item.votes.length}</Txt>
-            </View>
-          </Pressable>
-        ))}
-      </View>
-    );
-  }
-  const item = queue.find((i) => i.id === currentId) ?? queue[0];
+function Queue({ queue, currentId, onPick }: { queue: PlaylistItem[]; currentId: string; onPick: (i: PlaylistItem) => void }) {
+  return (
+    <View>
+      {queue.map((item, i) => (
+        <Pressable key={item.id} accessibilityRole="button" onPress={() => onPick(item)}>
+          <Hair />
+          <View style={{ flexDirection: "row", paddingHorizontal: EDGE, paddingVertical: 10, minHeight: 44, alignItems: "center", backgroundColor: item.id === currentId ? colors.wash : "transparent" }}>
+            <Txt grey size={11} style={{ width: 28 }}>{pad2(i + 1)}</Txt>
+            <Txt numberOfLines={1} style={{ flex: 1 }}>{item.track.title}</Txt>
+            {item.track.previewUrl ? null : <Txt grey size={10} style={{ marginRight: 8 }}>NO AUDIO</Txt>}
+            <Txt grey size={11}>+{item.votes.length}</Txt>
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function Info({ item }: { item: PlaylistItem }) {
   const rows: [string, string][] = [
     ["ARTIST", item.track.artist],
     ["ALBUM", item.track.album || "—"],
     ["DURATION", formatDuration(item.track.duration)],
     ["SOURCE", item.track.provider],
     ["VOTES", String(item.votes.length)],
+    ["AUDIO", item.track.previewUrl ? "PREVIEW" : "NONE"],
   ];
   return (
     <View>
@@ -140,6 +145,10 @@ function PanelContent({ tab, queue, currentId, onPick }: { tab: "info" | "queue"
           </View>
         </View>
       ))}
+      <Hair />
+      <View style={{ paddingHorizontal: EDGE - 14, marginTop: 8, alignSelf: "flex-start" }}>
+        <Key label="OPEN ON DEEZER" grey onPress={() => Linking.openURL(item.track.url).catch(() => {})} style={{ marginLeft: 14 }} />
+      </View>
     </View>
   );
 }

@@ -48,7 +48,7 @@ const NO_MINI = ["Player", "Cinema"];
 
 function Navigation() {
   const { status } = useAuth();
-  const { current, clear } = usePlayer();
+  const { current } = usePlayer();
   const [routeName, setRouteName] = useState<string | undefined>();
 
   if (status === "loading") {
@@ -96,7 +96,7 @@ function Navigation() {
       </NavigationContainer>
 
       {showMini ? (
-        <MiniPlayer current={current} onOpen={() => navigationRef.navigate("Player")} onClear={clear} />
+        <MiniPlayer onOpen={() => navigationRef.navigate("Player")} />
       ) : null}
     </View>
   );

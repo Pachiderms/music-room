@@ -20,6 +20,9 @@ export interface Track {
   providerId: string;
   url: string; // page du morceau chez le fournisseur (Deezer)
   coverImageUrl: string | null;
+  // Extrait audio jouable (URL https). Absent ou null tant que le back-end ne le fournit pas :
+  // voir docs/frontend-backend-contracts.md, contrat « previewUrl ».
+  previewUrl?: string | null;
 }
 
 // Résultat de recherche : un morceau pas encore enregistré en base (pas d'id).
