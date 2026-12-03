@@ -35,7 +35,7 @@
     "android": "expo start --host lan -c --android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "test": "node --import tsx --test src/*.test.ts"
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "private": true,
   "overrides": {
