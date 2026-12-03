@@ -53,3 +53,11 @@ export function applyReordered(items: PlaylistItem[]): PlaylistItem[] {
 export function votedItemId(items: PlaylistItem[], userId: string): string | null {
   return items.find((i) => i.votes.some((v) => v.userId === userId))?.id ?? null;
 }
+
+// Position cible pour décaler un morceau d'un rang (offset -1 = monter, +1 = descendre) :
+// celle du voisin, ou null si le morceau est déjà en tête / en queue (ou introuvable).
+export function movedPosition(items: PlaylistItem[], itemId: string, offset: -1 | 1): number | null {
+  const index = items.findIndex((i) => i.id === itemId);
+  const neighbour = items[index + offset];
+  return index >= 0 && neighbour ? neighbour.position : null;
+}

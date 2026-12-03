@@ -179,3 +179,17 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
 });
+
+// Fonction dont l'interface existe mais dont la route back-end n'existe pas encore :
+// on le dit franchement plutôt que d'afficher une fausse réponse.
+export function Unavailable({ what }: { what: string }) {
+  return (
+    <View style={{ paddingHorizontal: space.edge, paddingTop: 20 }}>
+      <Txt size={12}>{what}: UNAVAILABLE</Txt>
+      <Txt grey size={10} style={{ marginTop: 6, lineHeight: 15 }}>
+        THE BACK-END DOES NOT OFFER THIS YET. THE SCREEN IS READY AND WILL TURN ON WITH THE ROUTES
+        DESCRIBED IN DOCS/FRONTEND-BACKEND-CONTRACTS.MD.
+      </Txt>
+    </View>
+  );
+}

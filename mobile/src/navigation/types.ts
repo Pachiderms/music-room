@@ -15,4 +15,7 @@ export type RootStackParamList = {
   Player: undefined;
   Cinema: undefined;
   Account: undefined;
+  Discover: undefined;
+  Profile: undefined;
+  Friends: undefined;
 };

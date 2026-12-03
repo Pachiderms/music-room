@@ -11,7 +11,9 @@ import {
   applyVoteAdded,
   applyVoteRemoved,
 } from "../lib/roomState";
+import { features } from "../features";
 import { api } from "../services/api";
+import { getPosition } from "../services/location";
 import { ApiError } from "../services/http";
 import { PlaylistDetail, PlaylistItem, TrackSearchResult } from "../types";
 
@@ -90,7 +92,14 @@ export function useRoom(playlistId: string | null) {
 
   async function vote(itemId: string) {
     if (!playlistId) return;
-    const result = await api.playlists.vote(playlistId, itemId);
+    // Événement à restriction géographique : le back-end juge, le téléphone fournit sa position.
+    let where;
+    if (features.events && room?.license === "GEO_TIME") {
+      const position = await getPosition();
+      if (!position.ok) throw new Error(position.reason);
+      where = { latitude: position.latitude, longitude: position.longitude };
+    }
+    const result = await api.playlists.vote(playlistId, itemId, where);
     setItems(applyReordered(result.items));
   }
 
@@ -106,5 +115,13 @@ export function useRoom(playlistId: string | null) {
     setItems((prev) => applyTrackRemoved(prev, trackId));
   }
 
-  return { room, items, loading, error, connected, userId, reload: load, vote, addTrack, removeTrack };
+  // Déplacement manuel : n'existe pas encore côté back-end (drapeau « reorder »). La liste
+  // renvoyée par le serveur fait foi, comme pour le vote.
+  async function moveItem(itemId: string, position: number) {
+    if (!playlistId) return;
+    const result = await api.playlists.moveItem(playlistId, itemId, position);
+    setItems(applyReordered(result.items));
+  }
+
+  return { room, items, loading, error, connected, userId, reload: load, vote, addTrack, removeTrack, moveItem };
 }

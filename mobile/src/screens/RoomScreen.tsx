@@ -12,11 +12,11 @@ import { usePlayer } from "../context/PlayerContext";
 import { useRoom } from "../hooks/useRoom";
 import { catalogCode, formatDate, formatTotalMinutes } from "../lib/format";
 import { canEdit, canManageMembers, canVote, ROLE_LABEL } from "../lib/permissions";
-import { votedItemId } from "../lib/roomState";
+import { features } from "../features";
+import { movedPosition, votedItemId } from "../lib/roomState";
 import { tintFromId } from "../lib/tint";
 import { RootStackParamList } from "../navigation/types";
 import { api } from "../services/api";
-import { ApiError } from "../services/http";
 import { PlaylistItem } from "../types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Room">;
@@ -25,7 +25,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "Room">;
 export function RoomScreen({ route, navigation }: Props) {
   const { playlistId } = route.params;
   const { current, select } = usePlayer();
-  const { room, items, loading, error, connected, userId, vote, removeTrack } = useRoom(playlistId);
+  const { room, items, loading, error, connected, userId, vote, removeTrack, moveItem } = useRoom(playlistId);
 
   const [message, setMessage] = useState("");
   const [editing, setEditing] = useState(false);
@@ -61,7 +61,7 @@ export function RoomScreen({ route, navigation }: Props) {
     try {
       await action();
     } catch (e) {
-      setMessage(e instanceof ApiError ? e.message : "Action impossible.");
+      setMessage(e instanceof Error ? e.message : "Action impossible.");
     }
   }
 
@@ -101,6 +101,9 @@ export function RoomScreen({ route, navigation }: Props) {
             <Txt grey size={10}>{items.length} TRACKS / {formatTotalMinutes(items.map((i) => i.track.duration))}</Txt>
             <Txt grey size={10}>OPENED {formatDate(room.createdAt)}</Txt>
             <Txt grey size={10}>YOU: {role ? ROLE_LABEL[role] : "GUEST"}</Txt>
+            {room.type === "EVENT" && room.license ? (
+              <Txt grey size={10}>EVENT · VOTE: {room.license.replace("_", " + ")}{room.endsAt ? ` · UNTIL ${formatDate(room.endsAt)}` : ""}</Txt>
+            ) : null}
             <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}>
               <Square off={!connected} />
               <Txt size={10} style={{ marginLeft: 6 }}>{connected ? "LIVE" : "OFFLINE"}</Txt>
@@ -152,9 +155,18 @@ export function RoomScreen({ route, navigation }: Props) {
           onOpen={() => openPlayer(item)}
           onVote={() => run(() => vote(item.id))}
           onRemove={() => run(() => removeTrack(item.track.id))}
+          onMove={features.reorder ? (offset) => {
+            const target = movedPosition(items, item.id, offset);
+            if (target !== null) run(() => moveItem(item.id, target));
+          } : undefined}
         />
       ))}
       {items.length > 0 ? <Hair /> : null}
+      {editing && !features.reorder ? (
+        <Txt grey size={10} style={{ paddingHorizontal: EDGE, paddingTop: 12 }}>
+          MOVE TRACKS: UNAVAILABLE. THE BACK-END HAS NO REORDER ROUTE YET.
+        </Txt>
+      ) : null}
       {mayVote && items.length > 0 ? (
         <Txt grey size={10} style={{ paddingHorizontal: EDGE, paddingTop: 12 }}>
           ONE VOTE PER PLAYLIST. VOTE AGAIN ON THE SAME TRACK TO REMOVE IT.

@@ -7,6 +7,7 @@ import {
   applyTrackRemoved,
   applyVoteAdded,
   applyVoteRemoved,
+  movedPosition,
   votedItemId,
 } from "./roomState";
 import { PlaylistItem } from "../types";
@@ -74,5 +75,20 @@ describe("événements temps réel d'une playlist", () => {
     const original = [item("a", 1, ["u1"])];
     applyVoteRemoved(original, "a", "u1");
     assert.equal(original[0].votes.length, 1);
+  });
+});
+
+describe("déplacement manuel d'un morceau", () => {
+  const list = [item("a", 1), item("b", 2), item("c", 3)];
+
+  it("vise la position du voisin", () => {
+    assert.equal(movedPosition(list, "b", -1), 1);
+    assert.equal(movedPosition(list, "b", 1), 3);
+  });
+
+  it("refuse de sortir de la liste ou de déplacer un inconnu", () => {
+    assert.equal(movedPosition(list, "a", -1), null);
+    assert.equal(movedPosition(list, "c", 1), null);
+    assert.equal(movedPosition(list, "zzz", 1), null);
   });
 });

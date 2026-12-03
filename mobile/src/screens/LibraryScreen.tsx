@@ -8,6 +8,9 @@ import { TopBar } from "../components/TopBar";
 import { Cassette } from "../components/objects/Cassette";
 import { Field, Hair, Key, Notice, SectionLabel, Square, Txt } from "../components/ui";
 import { usePlayer } from "../context/PlayerContext";
+import { features } from "../features";
+import { eventFormError, EventForm, parseLocalDateTime, VoteLicense } from "../lib/events";
+import { getPosition } from "../services/location";
 import { catalogCode, formatDate } from "../lib/format";
 import { tintFromId } from "../lib/tint";
 import { RootStackParamList } from "../navigation/types";
@@ -33,6 +36,13 @@ export function LibraryScreen({ navigation }: Props) {
   const [title, setTitle] = useState("");
   const [isPublic, setIsPublic] = useState(true); // publique par défaut (sujet) ; le choix reste libre
   const [formError, setFormError] = useState("");
+  // Événement (drapeau « events ») : restriction de vote. Désactivé = playlist ordinaire.
+  const [asEvent, setAsEvent] = useState(false);
+  const [license, setLicense] = useState<VoteLicense>("EVERYONE");
+  const [startText, setStartText] = useState("");
+  const [endText, setEndText] = useState("");
+  const [radius, setRadius] = useState("200");
+  const [place, setPlace] = useState<{ latitude: number; longitude: number } | null>(null);
 
   // Rechargé à chaque retour sur l'écran (playlist créée, supprimée ou rendue privée ailleurs).
   const load = useCallback(() => {
@@ -53,10 +63,41 @@ export function LibraryScreen({ navigation }: Props) {
     load().finally(() => setRefreshing(false));
   };
 
+  async function useMyPosition() {
+    setFormError("");
+    const result = await getPosition();
+    if (result.ok) setPlace({ latitude: result.latitude, longitude: result.longitude });
+    else setFormError(result.reason);
+  }
+
   async function create() {
     if (!title.trim()) return setFormError("Donnez un titre à la playlist.");
+    let event;
+    if (features.events && asEvent) {
+      const form: EventForm = {
+        license,
+        startsAt: parseLocalDateTime(startText),
+        endsAt: parseLocalDateTime(endText),
+        latitude: place?.latitude ?? null,
+        longitude: place?.longitude ?? null,
+        radiusMeters: Number(radius),
+      };
+      const problem = eventFormError(form);
+      if (problem) return setFormError(problem);
+      event = {
+        type: "EVENT" as const,
+        license,
+        ...(license === "GEO_TIME" && {
+          startsAt: form.startsAt!.toISOString(),
+          endsAt: form.endsAt!.toISOString(),
+          latitude: form.latitude,
+          longitude: form.longitude,
+          radiusMeters: form.radiusMeters,
+        }),
+      };
+    }
     try {
-      const created = await api.playlists.create(title.trim(), isPublic);
+      const created = await api.playlists.create(title.trim(), isPublic, event);
       setPlaylists((prev) => [...prev, created]);
       setTitle("");
       setCreating(false);
@@ -87,6 +128,7 @@ export function LibraryScreen({ navigation }: Props) {
           </Pressable>
         ))}
         <View style={{ flex: 1 }} />
+        <Key label="DISCOVER" grey onPress={() => navigation.navigate("Discover")} style={{ paddingHorizontal: 0, marginRight: 14 }} />
         <Key label="ACCOUNT" grey onPress={() => navigation.navigate("Account")} style={{ paddingHorizontal: 0 }} />
       </View>
 
@@ -104,6 +146,33 @@ export function LibraryScreen({ navigation }: Props) {
             <View style={{ flex: 1 }} />
             <Key label="CREATE" variant="solid" onPress={create} />
           </View>
+          {asEvent && features.events ? (
+            <View style={{ marginTop: 8 }}>
+              <Txt grey size={10}>WHO CAN VOTE</Txt>
+              <View style={{ flexDirection: "row", marginLeft: -14, flexWrap: "wrap" }}>
+                {(["EVERYONE", "INVITED", "GEO_TIME"] as VoteLicense[]).map((l) => (
+                  <Key key={l} label={l.replace("_", " + ")} grey={license !== l} onPress={() => setLicense(l)} />
+                ))}
+              </View>
+              {license === "GEO_TIME" ? (
+                <>
+                  <Field label="VOTING FROM · YYYY-MM-DD HH:MM" value={startText} onChangeText={setStartText} autoCapitalize="none" />
+                  <Field label="VOTING UNTIL · YYYY-MM-DD HH:MM" value={endText} onChangeText={setEndText} autoCapitalize="none" />
+                  <Field label="RADIUS · METERS" value={radius} onChangeText={setRadius} keyboardType="number-pad" />
+                  <View style={{ marginLeft: -14, marginTop: 8 }}>
+                    <Key label={place ? "PLACE SET · UPDATE" : "USE MY POSITION AS THE PLACE"} grey onPress={useMyPosition} />
+                  </View>
+                </>
+              ) : null}
+            </View>
+          ) : null}
+          {features.events ? (
+            <View style={{ marginLeft: -14, marginTop: 4 }}>
+              <Key label={asEvent ? "EVENT WITH VOTE RULES" : "PLAIN PLAYLIST"} grey onPress={() => setAsEvent(!asEvent)} square />
+            </View>
+          ) : (
+            <Txt grey size={10} style={{ marginTop: 10 }}>EVENTS WITH GEO / TIME VOTING: UNAVAILABLE, BACK-END REQUIRED.</Txt>
+          )}
           <Notice text={formError} error />
         </View>
       ) : null}

@@ -10,6 +10,9 @@ import { Key } from "./ui";
 type Props = {
   onSuccess: (token: string, user?: User) => void;
   onError: (message: string) => void;
+  // Mode « rattacher à mon compte » (route proposée) : le jeton Google est confié à `exchange`
+  // au lieu d'ouvrir une session, puis `onSuccess("")` est appelé sans jeton de session.
+  link?: { label: string; exchange: (idToken: string) => Promise<unknown> };
 };
 
 // Module natif : absent d'Expo Go (il faut un build de développement).
@@ -24,7 +27,7 @@ if (google && webClientId) {
   google.GoogleOneTapSignIn.configure({ webClientId });
 }
 
-export function GoogleLoginButton({ onSuccess, onError }: Props) {
+export function GoogleLoginButton({ onSuccess, onError, link }: Props) {
   if (!google) return null;
   const { GoogleOneTapSignIn, isNoSavedCredentialFoundResponse, isSuccessResponse } = google;
 
@@ -56,6 +59,11 @@ export function GoogleLoginButton({ onSuccess, onError }: Props) {
         return;
       }
 
+      if (link) {
+        await link.exchange(idToken);
+        onSuccess("");
+        return;
+      }
       const result = await api.auth.google(idToken);
       onSuccess(result.token, result.user);
     } catch (error) {
@@ -63,5 +71,5 @@ export function GoogleLoginButton({ onSuccess, onError }: Props) {
     }
   }
 
-  return <Key label="CONTINUE WITH GOOGLE" onPress={loginWithGoogle} grey />;
+  return <Key label={link?.label ?? "CONTINUE WITH GOOGLE"} onPress={loginWithGoogle} grey />;
 }

@@ -17,10 +17,12 @@ interface TrackRowProps {
   onOpen: () => void;
   onVote: () => void;
   onRemove: () => void;
+  // Monter / descendre d'un rang (mode édition) ; absent = déplacement indisponible.
+  onMove?: (offset: -1 | 1) => void;
 }
 
 // Une ligne du « tracklist » : rang, titre / artiste, durée, case de vote.
-export function TrackRow({ item, index, playing, mine, canVote, editing, onOpen, onVote, onRemove }: TrackRowProps) {
+export function TrackRow({ item, index, playing, mine, canVote, editing, onOpen, onVote, onRemove, onMove }: TrackRowProps) {
   return (
     <View>
       <Hair />
@@ -40,6 +42,12 @@ export function TrackRow({ item, index, playing, mine, canVote, editing, onOpen,
           {editing ? null : <Txt grey size={11} style={{ marginRight: 10 }}>{formatDuration(item.track.duration)}</Txt>}
         </Pressable>
         <View style={{ paddingRight: 12, flexDirection: "row", alignItems: "center" }}>
+          {editing && onMove ? (
+            <>
+              <Key label="↑" onPress={() => onMove(-1)} style={{ minWidth: 36, paddingHorizontal: 0 }} />
+              <Key label="↓" onPress={() => onMove(1)} style={{ minWidth: 36, paddingHorizontal: 0 }} />
+            </>
+          ) : null}
           {editing ? <Key label="×" onPress={onRemove} style={{ minWidth: 40, paddingHorizontal: 0 }} /> : null}
           <VoteBox count={item.votes.length} mine={mine} disabled={!canVote} onPress={onVote} />
         </View>

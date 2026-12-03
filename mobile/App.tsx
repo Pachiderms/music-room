@@ -13,6 +13,9 @@ import { PlayerProvider, usePlayer } from "./src/context/PlayerContext";
 import { RootStackParamList } from "./src/navigation/types";
 import { AccountScreen } from "./src/screens/AccountScreen";
 import { CinemaScreen } from "./src/screens/CinemaScreen";
+import { DiscoverScreen } from "./src/screens/DiscoverScreen";
+import { FriendsScreen } from "./src/screens/FriendsScreen";
+import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { ForgotPasswordScreen } from "./src/screens/ForgotPasswordScreen";
 import { LibraryScreen } from "./src/screens/LibraryScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
@@ -85,6 +88,9 @@ function Navigation() {
               <Stack.Screen name="Search" component={SearchScreen} />
               <Stack.Screen name="Members" component={MembersScreen} />
               <Stack.Screen name="Account" component={AccountScreen} />
+              <Stack.Screen name="Discover" component={DiscoverScreen} />
+              <Stack.Screen name="Profile" component={ProfileScreen} />
+              <Stack.Screen name="Friends" component={FriendsScreen} />
               <Stack.Screen name="Settings" component={SettingsScreen} />
               <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
               <Stack.Screen name="Player" component={PlayerScreen} options={{ animation: "slide_from_bottom" }} />

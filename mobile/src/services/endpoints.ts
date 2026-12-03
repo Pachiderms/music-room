@@ -2,7 +2,11 @@
 // Les écrans n'écrivent jamais d'URL : ils appellent ces fonctions.
 
 import {
+  EventFields,
+  FriendsResponse,
   MembersResponse,
+  ProfileData,
+  PublicPage,
   PlaylistDetail,
   PlaylistItem,
   PlaylistSummary,
@@ -24,7 +28,22 @@ export function createApi(http: Http) {
       verifyEmail: (token: string) => http.post("/auth/verify-email", { token }),
       google: (idToken: string) =>
         http.post<{ token: string; user?: User }>("/auth/google", { idToken }),
+      // PROPOSÉ : rattache un compte Google au compte connecté (jeton Google, session Music Room).
+      linkGoogle: (idToken: string) => http.post("/auth/google/link", { idToken }),
       logout: () => http.post("/auth/logout"),
+    },
+
+    // PROPOSÉS, absents du back-end actuel (drapeaux « profile » et « friends »).
+    profile: {
+      get: () => http.get<ProfileData>("/users/me/profile"),
+      save: (data: ProfileData) => http.put<ProfileData>("/users/me/profile", data),
+    },
+    friends: {
+      list: () => http.get<FriendsResponse>("/friends"),
+      request: (email: string) => http.post("/friends/requests", { email }),
+      accept: (requestId: string) => http.post(`/friends/requests/${requestId}/accept`),
+      decline: (requestId: string) => http.del(`/friends/requests/${requestId}`),
+      remove: (userId: string) => http.del(`/friends/${userId}`),
     },
 
     tracks: {
@@ -34,8 +53,12 @@ export function createApi(http: Http) {
     playlists: {
       mine: () => http.get<PlaylistSummary[]>("/users/playlists"),
       get: (id: string) => http.get<PlaylistDetail>(`/playlists/${id}`),
-      create: (title: string, isPublic: boolean) =>
-        http.post<PlaylistSummary>("/playlists", { title, isPublic }),
+      // `event` : champs d'événement PROPOSÉS (drapeau « events ») ; absents = playlist ordinaire.
+      create: (title: string, isPublic: boolean, event?: EventFields) =>
+        http.post<PlaylistSummary>("/playlists", { title, isPublic, ...event }),
+      // PROPOSÉ (drapeau « discovery ») : playlists publiques, paginées par curseur.
+      discover: (cursor?: string | null) =>
+        http.get<PublicPage>(`/playlists/discover${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
       update: (id: string, title: string, isPublic: boolean) =>
         http.put<PlaylistSummary>(`/playlists/${id}`, { title, isPublic }),
       remove: (id: string) => http.del(`/playlists/${id}`),
@@ -47,8 +70,14 @@ export function createApi(http: Http) {
         http.del(`/playlists/${id}/tracks/${trackId}`),
 
       // POST bascule le vote : voter à nouveau pour la même ligne le retire.
-      vote: (id: string, itemId: string) =>
-        http.post<{ items: PlaylistItem[] }>(`/playlists/${id}/items/${itemId}/vote`),
+      // `where` : position du téléphone, seulement pour un événement à restriction géographique.
+      vote: (id: string, itemId: string, where?: { latitude: number; longitude: number }) =>
+        http.post<{ items: PlaylistItem[] }>(`/playlists/${id}/items/${itemId}/vote`, where),
+
+      // PROPOSÉ, absent du back-end (voir docs/frontend-backend-contracts.md) : à n'appeler
+      // que si le drapeau « reorder » est allumé. position : 1 = en tête.
+      moveItem: (id: string, itemId: string, position: number) =>
+        http.patch<{ items: PlaylistItem[] }>(`/playlists/${id}/items/${itemId}/position`, { position }),
 
       members: (id: string) => http.get<MembersResponse>(`/playlists/${id}/members`),
       addMember: (id: string, email: string, role: "COLLABORATOR" | "VOTER") =>
