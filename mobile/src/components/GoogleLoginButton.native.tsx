@@ -1,14 +1,14 @@
 import React from "react";
-import { Button } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import type * as GoogleSignin from "react-native-nitro-google-signin";
 
-import { API_BASE_URL } from "../config";
-import { apiFetch } from "../api";
+import { api } from "../services/api";
+import { ApiError } from "../services/http";
 import { loadOptional } from "../optionalModule";
+import { User } from "../types";
+import { Key } from "./ui";
 
 type Props = {
-  onSuccess: () => void;
+  onSuccess: (token: string, user?: User) => void;
   onError: (message: string) => void;
 };
 
@@ -18,92 +18,50 @@ const google: typeof GoogleSignin | null = loadOptional(
   () => require("react-native-nitro-google-signin"),
 );
 
-const webClientId =
-  process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 
 if (google && webClientId) {
-  google.GoogleOneTapSignIn.configure({
-    webClientId,
-  });
+  google.GoogleOneTapSignIn.configure({ webClientId });
 }
 
-export function GoogleLoginButton({
-  onSuccess,
-  onError,
-}: Props) {
+export function GoogleLoginButton({ onSuccess, onError }: Props) {
   if (!google) return null;
-  const {
-    GoogleOneTapSignIn,
-    isNoSavedCredentialFoundResponse,
-    isSuccessResponse,
-  } = google;
+  const { GoogleOneTapSignIn, isNoSavedCredentialFoundResponse, isSuccessResponse } = google;
 
   async function loginWithGoogle() {
     try {
       if (!webClientId) {
-        onError("Google configuration missing");
+        onError("Configuration Google manquante.");
         return;
       }
 
       await GoogleOneTapSignIn.checkPlayServices();
 
       let response = await GoogleOneTapSignIn.signIn();
-
       if (isNoSavedCredentialFoundResponse(response)) {
         response = await GoogleOneTapSignIn.createAccount();
       }
-
       if (isNoSavedCredentialFoundResponse(response)) {
-        response =
-          await GoogleOneTapSignIn.presentExplicitSignIn();
+        response = await GoogleOneTapSignIn.presentExplicitSignIn();
       }
 
       if (!isSuccessResponse(response)) {
-        onError("Google login cancelled");
+        onError("Connexion Google annulée.");
         return;
       }
 
       const idToken = response.data.idToken;
-
       if (!idToken) {
-        onError("Google token missing");
+        onError("Jeton Google manquant.");
         return;
       }
 
-      const backendResponse = await apiFetch(
-        `${API_BASE_URL}/auth/google`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ idToken }),
-        },
-      );
-
-      const data = await backendResponse.json();
-
-      if (!backendResponse.ok) {
-        onError(data.error || "Google login failed");
-        return;
-      }
-
-      await AsyncStorage.setItem(
-        "authToken",
-        data.token,
-      );
-
-      onSuccess();
+      const result = await api.auth.google(idToken);
+      onSuccess(result.token, result.user);
     } catch (error) {
-      console.log(error);
-      onError("Google login failed");
+      onError(error instanceof ApiError ? error.message : "Connexion Google impossible.");
     }
   }
 
-  return (
-    <Button
-      title="Continue with Google"
-      onPress={loginWithGoogle}
-    />
-  );
+  return <Key label="CONTINUE WITH GOOGLE" onPress={loginWithGoogle} grey />;
 }

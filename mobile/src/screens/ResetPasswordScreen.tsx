@@ -1,108 +1,47 @@
 import React, { useState } from "react";
-import { Button, StyleSheet, Text, TextInput, View } from "react-native";
+import { View } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { RootStackParamList } from "../../App";
-import { API_BASE_URL } from "../config";
-import { apiFetch } from "../api";
+
+import { AuthLayout } from "../components/AuthLayout";
+import { Field, Key, Notice } from "../components/ui";
+import { RootStackParamList } from "../navigation/types";
+import { api } from "../services/api";
+import { ApiError } from "../services/http";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ResetPassword">;
 
 export function ResetPasswordScreen({ route, navigation }: Props) {
   const token = route.params?.token;
-
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  async function resetPassword() {
-    if (!token) {
-      setMessage("Token invalide.");
-      return;
-    }
+  async function submit() {
+    if (!token) return setMessage("Lien invalide : jeton manquant.");
+    if (password.length < 8) return setMessage("Le mot de passe doit contenir au moins 8 caractères.");
+    if (password !== confirm) return setMessage("Les mots de passe ne correspondent pas.");
 
-    if (password !== confirmPassword) {
-      setMessage("Les mots de passe ne correspondent pas.");
-      return;
-    }
-
+    setBusy(true);
+    setMessage("");
     try {
-      const response = await apiFetch(`${API_BASE_URL}/auth/reset-password`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          token,
-          password,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setMessage(data.error || "Reset failed");
-        return;
-      }
-
-      navigation.reset({
-        index: 0,
-        routes: [{ name: "Login" }],
-      });
-    } catch (error) {
-      setMessage("Erreur de connexion.");
+      await api.auth.resetPassword(token, password);
+      navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+    } catch (e) {
+      setMessage(e instanceof ApiError ? e.message : "Réinitialisation impossible.");
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>New password</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder="New password"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-      />
-
-      <TextInput
-        style={styles.input}
-        placeholder="Confirm password"
-        value={confirmPassword}
-        onChangeText={setConfirmPassword}
-        secureTextEntry
-      />
-
-      <Button title="Reset password" onPress={resetPassword} />
-
-      {message ? <Text style={styles.message}>{message}</Text> : null}
-    </View>
+    <AuthLayout title="NEW PASSWORD">
+      <Field label="PASSWORD (8+)" value={password} onChangeText={setPassword} secureTextEntry textContentType="newPassword" />
+      <Field label="CONFIRM" value={confirm} onChangeText={setConfirm} secureTextEntry textContentType="newPassword" onSubmitEditing={submit} />
+      <Notice text={message} error />
+      <View style={{ marginTop: 28, alignSelf: "flex-start" }}>
+        <Key label={busy ? "..." : "SAVE"} variant="solid" onPress={submit} disabled={busy} />
+      </View>
+    </AuthLayout>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 15,
-    backgroundColor: "#121212",
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: "#fff",
-  },
-  input: {
-    width: 250,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: "#333",
-    borderRadius: 5,
-    backgroundColor: "#1e1e1e",
-    color: "#fff",
-  },
-  message: {
-    color: "#fff",
-  },
-});

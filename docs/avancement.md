@@ -1,6 +1,6 @@
 # Avancement : Music Room
 
-Dernière mise à jour : 2026-11-30. Base : `main` au commit `8e9ab4f` ou ultérieur (historique réécrit). Le code applicatif analysé est celui de `8363012`.
+Dernière mise à jour : 2026-12-03 (frontend Concept G sur la branche `frontend/design`). Base : `main` au commit `8e9ab4f` ou ultérieur (historique réécrit). Le code applicatif analysé est celui de `8363012`.
 
 Sources : `README.md`, sujet « Music Room » v6, lecture du code. Les constats viennent d'une lecture statique, sauf mention d'une vérification exécutée.
 
@@ -69,7 +69,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Force brute, vol de session (V.6) | 🟡 | Limitation de débit partagée entre instances (en base), révocation des jetons à la déconnexion et au reset. Le mobile appelle la déconnexion (étape 3 bis). Reste : pas de refresh token. |
 | Logs des actions mobiles (V.6) | ✅ | Chaque requête REST et chaque événement Socket.IO produit une ligne JSON avec plateforme, appareil, version, utilisateur, route, statut et durée (étape 4). Non vérifié sur appareil réel. |
 | Montée en charge (V.7) | ❌ | Aucune mesure. |
-| Tests par couche, CI (V.8) | 🟡 | Tests de services, de modèles, de l'API HTTP, du middleware JWT, de Socket.IO, du journal ; mobile : logique de session et d'identification du client (aucun test d'écran) ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
+| Tests par couche, CI (V.8) | 🟡 | Tests de services, de modèles, de l'API HTTP, du middleware JWT, de Socket.IO, du journal ; mobile : session, identification du client, client HTTP, routes, événements temps réel, permissions (52 tests ; aucun test d'écran) ; CI écrite à l'étape 1, pas encore exécutée sur GitHub. |
 | Secrets hors du dépôt (V.8) | 🟡 | Voir ci-dessous. |
 | Installation depuis un clone (IV.1) | 🟡 | `Makefile` présent ; non rejoué de bout en bout. |
 
@@ -84,7 +84,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 
 ### Sécurité de l'API
 
-- JWT d'une heure stocké dans `AsyncStorage` côté mobile (pas de refresh token). Le bouton « Déconnexion » révoque la session côté serveur (étape 3 bis) ; un jeton expiré ou révoqué n'est pas encore géré par un retour automatique à l'écran de connexion.
+- JWT d'une heure stocké dans `AsyncStorage` côté mobile (pas de refresh token). Le bouton « Déconnexion » révoque la session côté serveur (étape 3 bis) ; un jeton expiré ou révoqué (réponse 401) ramène désormais à l'écran de connexion (frontend Concept G).
 - Les métadonnées des morceaux sont validées en forme (type, longueur, URL http(s)) mais reprises du client sans comparaison avec Deezer.
 - Limitation de débit à fenêtre fixe : une rafale à cheval sur deux fenêtres peut atteindre le double de la limite. Pas de verrouillage de compte après N échecs (volontaire : il permettrait de bloquer un tiers).
 - `TRUST_PROXY` doit être réglé selon l'hébergement : trop haut, l'adresse IP est falsifiable et la limitation contournable.
@@ -112,7 +112,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | 6 | Playlist Editor | Déplacement, concurrence, licences, découverte |
 | 7 | Track Vote | Événements, licences (invités, lieu et horaire), concurrence |
 | 8 | Comptes | Liaison sociale, profil, amis, préférences, liens d'e-mail configurables |
-| 9 | Mobile | Écrans correspondants, adresse du back-end configurable |
+| 9 🟡 | Mobile | Fait (branche `frontend/design`) : direction artistique G, auth, bibliothèque, Room, votes, membres, Player, mini-lecteur, Cinema Mode. Reste : audio, adresse du back-end configurable, déplacement de morceaux, découverte, profil. Voir « Frontend Concept G » |
 | 10 | Montée en charge | Tests de charge, plusieurs instances, rapport |
 | 11 | Control Delegation | Optionnel pour le minimum « 2 sur 3 » |
 
@@ -158,6 +158,7 @@ Choix déjà en place dans le code (justification à rédiger pour la soutenance
 | 2026-11-30 | Étape 4 : journal des actions (plateforme, appareil, version) | Claude | PR #19 mergée (dans #17) |
 | 2026-11-30 | Correctif issue #10 : doublons de morceaux | Claude | À faire |
 | 2026-12-01 | Skills et scripts Expo Go (`expo-go-test`, `expo-go-stop`), guide `docs/guide.md` | Claude | PR #24 mergée ; #25 et le guide à relire |
+| 2026-12-03 | Frontend Concept G : design system, écrans, client API, temps réel, tests | Claude | À relire (branche `frontend/design`, non poussée) |
 
 ## Journal des étapes
 
@@ -467,3 +468,45 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 **Limites** : le guide devra suivre les évolutions des commandes et des skills. Rédigé avec l'IA, à relire.
 
 **Tests** : documentation seulement. Détecteur de secrets lancé ; liens relatifs et commandes recoupés avec le dépôt. Pas de mutation : aucun code modifié.
+
+
+### Frontend Concept G (2026-12-03, branche `frontend/design`)
+
+**Pourquoi** : remplacer l'interface de test (écrans bruts `Home` / `User` / `Playlist`) par l'application réelle, fidèle à la direction artistique retenue, le concept G « Two layers » du prototype HTML : archive grise, brute, objets physiques (cassette, vinyle), puis Cinema Mode comme seconde couche. Aucune modification du back-end.
+
+**Ce qui change** (tout est dans `mobile/`) :
+
+- **Design system** : `src/theme` (papier `#e9e8e4`, encre `#161616`, filets à 18 %, gris à 62 %, valeurs du concept G) ; police **Fragment Mono** (SIL OFL, `assets/fonts/`, convertie de woff2 en ttf) ; briques `components/ui.tsx` (`Txt`, `Key`, `Field`, `Hair`, `SectionLabel`, `Square`), `Screen`, `TopBar`, `VoteBox`, `TrackRow`, `MiniPlayer` ; objets dessinés avec des `View` (`Cassette`, `Sleeve` pochette + vinyle, `Glow`). Pas d'angles arrondis, tout en capitales, texte secondaire en gris.
+- **Couche données, sans React Native donc testable avec Node** : `services/http.ts` (client `fetch`, jeton Bearer, `ApiError`, 401 avec jeton = session expirée), `services/endpoints.ts` (une fonction par route du back-end), `lib/roomState.ts` (réducteurs idempotents des événements Socket.IO), `lib/permissions.ts` (miroir des règles du back-end, pour masquer les boutons seulement), `lib/jwt.ts`, `lib/format.ts`, `lib/tint.ts`, `lib/cover.ts`.
+- **Session et navigation** : `AuthContext` (jeton + utilisateur dans `AsyncStorage`, déconnexion qui révoque la session côté serveur, retour automatique à la connexion sur 401) ; la pile d'écrans dépend de la session (pas de navigation manuelle après connexion). `PlayerContext` : morceau sur la platine, affiché par le mini-lecteur persistant.
+- **Écrans** : Login, Register, ForgotPassword, ResetPassword (lien profond conservé) ; **Library** (mes playlists en cassettes ou en index, filtres, création) ; **Room** (cassette, rôle, voyant LIVE, classement par votes, vote en case, ajout / retrait, visibilité, suppression) ; **Search** (recherche Deezer via le back-end, ajout) ; **Members** (propriétaire : invitation par e-mail, rôles VOTER / EDITOR, retrait) ; **Player** (pochette et vinyle, file d'attente, infos) ; **Cinema** (plein cadre, bandes noires, lumière qui respire, commandes qui s'effacent) ; **Account**.
+- **Temps réel** : `hooks/useRoom.ts` charge la Room en REST puis la tient à jour par Socket.IO (`track_added`, `track_removed`, `add_vote_to_track`, `remove_vote_from_track`, `track_reordered`) ; rejoint la room à chaque (re)connexion et recharge pour rattraper les événements manqués.
+- Dépendance ajoutée : `expo-font` (chargement de la police). Aucune autre.
+
+**Décisions** :
+
+- Les couleurs de teinte (halo, liseré de cassette, vinyle) sont **dérivées de l'identifiant** (`lib/tint.ts`), pas de la pochette : aucune bibliothèque d'analyse d'image. Les codes « MX-595 » sont dérivés de l'identifiant aussi : habillage visuel, pas une donnée du back-end.
+- Pas de dégradé radial natif : le halo empile 20 disques translucides (`Glow`). Pas de `react-native-svg` ni de `expo-linear-gradient`.
+- Texte de l'interface en anglais capitales (comme le prototype) ; les messages d'erreur du back-end sont affichés tels quels (en français). Pas d'internationalisation.
+- Les droits affichés (`lib/permissions.ts`) ne servent qu'à masquer des boutons ; le back-end reste seul juge.
+
+**Limites et écarts avec le prototype** (rien n'est simulé) :
+
+- **Aucun son.** Le back-end ne stocke et ne renvoie que le lien de la page Deezer (`url`), pas l'extrait audio de 30 s. Le Player n'a donc ni lecture / pause, ni règle de temps, ni temps écoulé, ni égaliseur, ni « versions ». Le bouton central ouvre le morceau chez Deezer ; PREV / NEXT parcourent la file d'attente. Le Cinema Mode n'a pas non plus de barre de progression. **Pour activer la lecture il faut une décision de l'équipe** : option A, le back-end renvoie et stocke le champ `preview` de Deezer (DTO, validation, colonne `previewUrl`, migration) puis le mobile lit avec `expo-audio` ; option B, le mobile interroge directement `api.deezer.com/track/<providerId>` (aucun changement de back-end, mais le client contourne la règle « back-end référence » et ne marche pas sur le web, faute de CORS). Non réalisé en attendant la validation.
+- **Pas de découverte** : `GET /api/users/playlists` ne renvoie que les playlists dont on est propriétaire ; une playlist partagée ou publique ne s'ouvre que par lien profond (`/playlist/<id>`). Le filtre « OBJECTS / INDEX » et les filtres ALL / PUBLIC / PRIVATE portent sur ces seules playlists.
+- **Membres** : `GET /api/playlists/:id/members` est réservé au propriétaire, donc seul le propriétaire voit les contributeurs ; les autres voient leur rôle (`YOU: VOTER`). Les noms des votants ne sont pas disponibles côté API.
+- **Pas de déplacement manuel de morceaux** (aucune route, voir « Conformité ») ni de Music Control Delegation, de licences lieu / horaire, d'amis, de profil, de liaison de compte social : absents du back-end.
+- Grain de pellicule, sous-titres et vignette du Cinema Mode du prototype non reproduits (pas de donnée réelle pour les sous-titres). L'ouverture « clip-path » du prototype est approchée par un zoom et des bandes qui se ferment.
+- Pochette du Cinema Mode : le back-end stocke `cover_medium` (250 px) ; l'application demande la version 1000 px par la même adresse Deezer (`lib/cover.ts`), avec repli sur l'originale en cas d'échec. Non vérifié contre Deezer réel.
+- Connexion Google : le bouton existe sur mobile natif seulement (inchangé) ; adresse du back-end toujours fixée au lancement (`EXPO_PUBLIC_API_URL`), affichée dans Account.
+- Recherche : appel Deezer **non testé** ici (hôte bloqué dans l'environnement de développement) ; ajout testé avec des morceaux saisis directement par l'API.
+
+**Alternatives écartées** : WebView du prototype (interdit, non natif) ; `react-native-svg` pour dessiner les objets (dépendance de plus, les `View` suffisent) ; bibliothèque d'état (Redux, Zustand) : deux contextes React suffisent ; `socket.io` en singleton global (l'ancienne version rejoignait la room une seule fois, sans reprise après coupure) ; mise à jour optimiste des votes (le back-end renvoie la liste classée, plus simple et toujours juste).
+
+**Tests en local** :
+
+- `tsc --noEmit` : correct. `npm test` (mobile) : **52 tests**, 52 réussis (contre 17 avant).
+- Vérification de bout en bout dans un navigateur (Expo web, Chromium, 390 × 844) contre le **vrai back-end** (PostgreSQL 16 local, migrations et seed) : connexion, Library, Room, vote (le morceau change de rang), Player, file d'attente, Cinema, mini-lecteur, index, Account, déconnexion ; deux sessions (Alex, Marie) : le vote de l'une apparaît chez l'autre sans rechargement ; lien profond `/playlist/<id>` ; invitation d'un membre. Aucune erreur console. **Non vérifié** : appareil Android / iOS réel, Expo Go, Google Sign-In, Deezer.
+- Détecteur de secrets : aucun secret. Le `backend/.env` local de test est ignoré par git.
+
+**Mutations** (6, annulées, aucune commitée) : le vote ne déplace plus l'ancien vote (2 échecs) ; un `VOTER` peut modifier (1) ; déconnexion sur 401 sans jeton (1) ; retrait comparé à l'id de ligne plutôt qu'à l'id du morceau (1) ; mauvaise URL de retrait de morceau (1) : détectées. La sixième (`round` remplacé par `floor` dans `formatTotalMinutes`) a **survécu** ; un test de frontière (`100 s → 2 MIN`) a été ajouté, la mutation est désormais détectée.

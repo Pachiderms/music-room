@@ -1,128 +1,75 @@
 import React, { useState } from "react";
-import { Button, StyleSheet, Text, TextInput, View } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { View } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { RootStackParamList } from "../../App";
-import { API_BASE_URL } from "../config";
-import { apiFetch } from "../api";
 
+import { AuthLayout } from "../components/AuthLayout";
 import { GoogleLoginButton } from "../components/GoogleLoginButton";
+import { Field, Key, Notice } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
+import { RootStackParamList } from "../navigation/types";
+import { api } from "../services/api";
+import { ApiError } from "../services/http";
 
-type LoginScreenProps = NativeStackScreenProps<RootStackParamList, "Login">;
+type Props = NativeStackScreenProps<RootStackParamList, "Login">;
 
-export function LoginScreen({ navigation }: LoginScreenProps) {
+export function LoginScreen({ navigation }: Props) {
+  const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function login() {
+    if (!email.trim() || !password) {
+      setMessage("Renseignez l'e-mail et le mot de passe.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
     try {
-      const response = await apiFetch(`${API_BASE_URL}/auth/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email: email,
-          password: password,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setMessage(data.error || "Login failed");
-        return;
-      }
-
-      if (data.token) {
-        await AsyncStorage.setItem("authToken", data.token);
-      }
-
-      setMessage("Login successful");
-
-      // Redirection vers l'écran des playlists (User) au lieu de la playlist par défaut
-      navigation.reset({
-        index: 0,
-        routes: [{ name: "Home" }],
-      });
-    } catch (error) {
-      console.log("Erreur de connexion:", error);
-      setMessage("Connection failed");
+      const result = await api.auth.login(email.trim(), password);
+      await signIn(result.token, result.user); // la navigation bascule toute seule
+    } catch (e) {
+      setMessage(e instanceof ApiError ? e.message : "Connexion impossible.");
+      setBusy(false);
     }
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Music Room</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder="Email"
+    <AuthLayout title="SIGN IN">
+      <Field
+        label="E-MAIL"
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="email-address"
+        textContentType="emailAddress"
       />
-
-      <TextInput
-        style={styles.input}
-        placeholder="Password"
+      <Field
+        label="PASSWORD"
         value={password}
         onChangeText={setPassword}
         secureTextEntry
+        textContentType="password"
+        onSubmitEditing={login}
       />
+      <Notice text={message} error />
 
-      <Button title="Login" onPress={login} />
+      <View style={{ marginTop: 28, alignSelf: "flex-start" }}>
+        <Key label={busy ? "..." : "SIGN IN"} variant="solid" onPress={login} disabled={busy} />
+      </View>
 
-      <GoogleLoginButton
-        onSuccess={() =>
-          navigation.reset({
-            index: 0,
-            routes: [{ name: "Home" }],
-          })
-        }
-        onError={setMessage}
-      />
-
-      <Button
-        title="Create account"
-        onPress={() => navigation.navigate("Register")}
-      />
-
-      <Button
-        title="Forgot password"
-        onPress={() => navigation.navigate("ForgotPassword")}
-      />
-
-      {message ? <Text style={styles.message}>{message}</Text> : null}
-    </View>
+      <View style={{ marginTop: 20, marginLeft: -14 }}>
+        <GoogleLoginButton
+          onSuccess={(token, user) => signIn(token, user)}
+          onError={setMessage}
+        />
+        <View style={{ flexDirection: "row" }}>
+          <Key label="CREATE ACCOUNT" grey onPress={() => navigation.navigate("Register")} />
+          <Key label="FORGOT PASSWORD" grey onPress={() => navigation.navigate("ForgotPassword")} />
+        </View>
+      </View>
+    </AuthLayout>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 15,
-    backgroundColor: "#121212",
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: "#fff",
-  },
-  input: {
-    width: 250,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: "#333",
-    borderRadius: 5,
-    backgroundColor: "#1e1e1e",
-    color: "#fff",
-  },
-  message: {
-    color: "#fff",
-    marginTop: 10,
-  },
-});

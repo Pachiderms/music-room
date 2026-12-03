@@ -1,29 +1,30 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-
-import { NavigationContainer } from "@react-navigation/native";
+import { useFonts } from "expo-font";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { createNavigationContainerRef, NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
-import { RegisterScreen } from "./src/screens/RegisterScreen";
-import { LoginScreen } from "./src/screens/LoginScreen";
-import { HomeScreen } from "./src/screens/HomeScreen";
-import { UserScreen } from "./src/screens/UserScreen";
-import { PlaylistScreen } from "./src/screens/PlaylistScreen";
+import { MiniPlayer } from "./src/components/MiniPlayer";
+import { AuthProvider, useAuth } from "./src/context/AuthContext";
+import { PlayerProvider, usePlayer } from "./src/context/PlayerContext";
+import { RootStackParamList } from "./src/navigation/types";
+import { AccountScreen } from "./src/screens/AccountScreen";
+import { CinemaScreen } from "./src/screens/CinemaScreen";
 import { ForgotPasswordScreen } from "./src/screens/ForgotPasswordScreen";
+import { LibraryScreen } from "./src/screens/LibraryScreen";
+import { LoginScreen } from "./src/screens/LoginScreen";
+import { MembersScreen } from "./src/screens/MembersScreen";
+import { PlayerScreen } from "./src/screens/PlayerScreen";
+import { RegisterScreen } from "./src/screens/RegisterScreen";
 import { ResetPasswordScreen } from "./src/screens/ResetPasswordScreen";
-
-export type RootStackParamList = {
-  Register: undefined;
-  Login: undefined;
-  Home: undefined;
-  User: undefined;
-  Playlist: { playlistId: string };
-  ForgotPassword: undefined;
-  ResetPassword: { token?: string };
-};
+import { RoomScreen } from "./src/screens/RoomScreen";
+import { SearchScreen } from "./src/screens/SearchScreen";
+import { colors } from "./src/theme";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 const linking = {
   prefixes: ["http://localhost:8081", "myApp://"],
@@ -31,82 +32,94 @@ const linking = {
     screens: {
       Register: "register",
       Login: "",
-      User: "user",
-      Playlist: "playlist/:playlistId",
+      Library: "library",
+      Room: "playlist/:playlistId",
       ForgotPassword: "forgot-password",
       ResetPassword: "reset-password",
     },
   },
 };
 
-export default function App() {
-  const [token, setToken] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+// Pas d'en-tête natif : chaque écran dessine sa propre barre (TopBar), comme dans le prototype.
+const screenOptions = { headerShown: false, contentStyle: { backgroundColor: colors.paper } };
 
-  useEffect(() => {
-    async function loadToken() {
-      const savedToken = await AsyncStorage.getItem("authToken");
+// Écrans où le mini-lecteur est masqué : le Player et le Cinema Mode sont déjà « la platine ».
+const NO_MINI = ["Player", "Cinema"];
 
-      setToken(savedToken);
-      setLoading(false);
-    }
+function Navigation() {
+  const { status } = useAuth();
+  const { current, clear } = usePlayer();
+  const [routeName, setRouteName] = useState<string | undefined>();
 
-    loadToken();
-  }, []);
-
-  if (loading) {
+  if (status === "loading") {
     return (
-      <View>
-        <ActivityIndicator />
+      <View style={{ flex: 1, backgroundColor: colors.paper, justifyContent: "center" }}>
+        <ActivityIndicator color={colors.ink} />
       </View>
     );
   }
 
+  const signedIn = status === "signedIn";
+  const showMini = signedIn && current && routeName && !NO_MINI.includes(routeName);
+
   return (
-    <NavigationContainer linking={linking}>
-      <Stack.Navigator initialRouteName={token ? "Home" : "Login"}>
-        <Stack.Screen
-          name="Register"
-          component={RegisterScreen}
-          options={{ title: "Créer un compte", headerShown: false }}
-        />
+    <View style={{ flex: 1, backgroundColor: colors.paper }}>
+      <NavigationContainer
+        ref={navigationRef}
+        linking={linking}
+        onReady={() => setRouteName(navigationRef.getCurrentRoute()?.name)}
+        onStateChange={() => setRouteName(navigationRef.getCurrentRoute()?.name)}
+      >
+        {/* Les écrans affichés dépendent de la session : se connecter ou se déconnecter
+            change la pile sans navigation manuelle. */}
+        <Stack.Navigator screenOptions={screenOptions}>
+          {signedIn ? (
+            <>
+              <Stack.Screen name="Library" component={LibraryScreen} />
+              <Stack.Screen name="Room" component={RoomScreen} />
+              <Stack.Screen name="Search" component={SearchScreen} />
+              <Stack.Screen name="Members" component={MembersScreen} />
+              <Stack.Screen name="Account" component={AccountScreen} />
+              <Stack.Screen name="Player" component={PlayerScreen} options={{ animation: "slide_from_bottom" }} />
+              <Stack.Screen name="Cinema" component={CinemaScreen} options={{ animation: "fade", presentation: "fullScreenModal" }} />
+              <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+            </>
+          ) : (
+            <>
+              <Stack.Screen name="Login" component={LoginScreen} />
+              <Stack.Screen name="Register" component={RegisterScreen} />
+              <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+              <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+            </>
+          )}
+        </Stack.Navigator>
+      </NavigationContainer>
 
-        <Stack.Screen
-          name="Login"
-          component={LoginScreen}
-          options={{ title: "Connexion", headerShown: false }}
-        />
+      {showMini ? (
+        <MiniPlayer current={current} onOpen={() => navigationRef.navigate("Player")} onClear={clear} />
+      ) : null}
+    </View>
+  );
+}
 
-        <Stack.Screen
-          name="Home"
-          component={HomeScreen}
-          options={{ title: "Home" }}
-        />
+export default function App() {
+  const [fontsLoaded] = useFonts({
+    FragmentMono: require("./assets/fonts/FragmentMono-Regular.ttf"),
+  });
 
-        <Stack.Screen
-          name="User"
-          component={UserScreen}
-          options={{ title: "Mes Playlists", headerBackVisible: false }}
-        />
+  // Sans la police, on attend : évite un flash de texte dans une autre fonte.
+  if (!fontsLoaded) {
+    return <View style={{ flex: 1, backgroundColor: colors.paper }} />;
+  }
 
-        <Stack.Screen
-          name="Playlist"
-          component={PlaylistScreen}
-          options={{ title: "Playlist" }}
-        />
-
-        <Stack.Screen
-          name="ForgotPassword"
-          component={ForgotPasswordScreen}
-          options={{ headerShown: false }}
-        />
-
-        <Stack.Screen
-          name="ResetPassword"
-          component={ResetPasswordScreen}
-          options={{ headerShown: false }}
-        />
-      </Stack.Navigator>
-    </NavigationContainer>
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      <AuthProvider>
+        <PlayerProvider>
+          <Navigation />
+        </PlayerProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }

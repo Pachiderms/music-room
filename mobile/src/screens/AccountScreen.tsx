@@ -1,0 +1,55 @@
+import React from "react";
+import { View } from "react-native";
+import { NativeStackScreenProps } from "@react-navigation/native-stack";
+
+import { MINI_HEIGHT } from "../components/MiniPlayer";
+import { Screen, EDGE } from "../components/Screen";
+import { TopBar } from "../components/TopBar";
+import { Hair, Key, SectionLabel, Txt } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
+import { usePlayer } from "../context/PlayerContext";
+import { API_URL } from "../config";
+import { RootStackParamList } from "../navigation/types";
+
+type Props = NativeStackScreenProps<RootStackParamList, "Account">;
+
+export function AccountScreen({ navigation }: Props) {
+  const { user, userId, signOut } = useAuth();
+  const { current, clear } = usePlayer();
+
+  async function leave() {
+    clear();
+    await signOut(); // la navigation revient seule à l'écran de connexion
+  }
+
+  return (
+    <Screen scroll bottomInset={current ? MINI_HEIGHT : 0}>
+      <TopBar onBack={navigation.goBack} center="ACCOUNT" />
+      <SectionLabel title="YOU" />
+      <Line label="NAME" value={user?.name ?? "—"} />
+      <Line label="E-MAIL" value={user?.email ?? "—"} raw />
+      <Line label="ID" value={userId ?? "—"} raw />
+      <SectionLabel title="SERVER" />
+      <Line label="API" value={API_URL} raw />
+      <Hair />
+      <Txt grey size={10} style={{ paddingHorizontal: EDGE, paddingTop: 10 }}>
+        L'adresse du back-end se règle avec EXPO_PUBLIC_API_URL au lancement (voir docs/avancement.md).
+      </Txt>
+      <View style={{ paddingHorizontal: EDGE - 14, marginTop: 28, alignSelf: "flex-start" }}>
+        <Key label="SIGN OUT" variant="outline" onPress={leave} style={{ marginLeft: 14 }} />
+      </View>
+    </Screen>
+  );
+}
+
+function Line({ label, value, raw }: { label: string; value: string; raw?: boolean }) {
+  return (
+    <View>
+      <Hair />
+      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: EDGE, paddingVertical: 11 }}>
+        <Txt grey size={11}>{label}</Txt>
+        <Txt raw={raw} numberOfLines={1} style={{ flexShrink: 1, marginLeft: 16 }}>{value}</Txt>
+      </View>
+    </View>
+  );
+}

@@ -1,116 +1,75 @@
 import React, { useState } from "react";
-import { Button, StyleSheet, Text, TextInput, View } from "react-native";
+import { View } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { RootStackParamList } from "../../App";
-import { API_BASE_URL } from "../config";
-import { apiFetch } from "../api";
 
-type RegisterScreenProps = NativeStackScreenProps<
-  RootStackParamList,
-  "Register"
->;
+import { AuthLayout } from "../components/AuthLayout";
+import { Field, Key, Notice } from "../components/ui";
+import { RootStackParamList } from "../navigation/types";
+import { api } from "../services/api";
+import { ApiError } from "../services/http";
 
-export function RegisterScreen({ navigation }: RegisterScreenProps) {
+type Props = NativeStackScreenProps<RootStackParamList, "Register">;
+
+export function RegisterScreen({ navigation }: Props) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   async function register() {
-    if (!name || !email || !password) {
-      setMessage("Please fill all fields");
+    if (!name.trim() || !email.trim() || !password) {
+      setMessage("Remplissez tous les champs.");
       return;
     }
-
+    if (password.length < 8) {
+      setMessage("Le mot de passe doit contenir au moins 8 caractères.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
     try {
-      const response = await apiFetch(`${API_BASE_URL}/auth/register`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name,
-          email,
-          password,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setMessage(data.error || "Register failed");
-        return;
-      }
-
-      navigation.navigate("Login");
-    } catch (error) {
-      console.log("Register error:", error);
-      setMessage("Connection failed");
+      await api.auth.register(name.trim(), email.trim(), password);
+      setDone(true);
+    } catch (e) {
+      setMessage(e instanceof ApiError ? e.message : "Inscription impossible.");
+    } finally {
+      setBusy(false);
     }
   }
 
+  if (done) {
+    return (
+      <AuthLayout title="CHECK YOUR MAILBOX">
+        <Notice text="Un e-mail de validation vous a été envoyé. Cliquez sur le lien, puis connectez-vous." />
+        <View style={{ marginTop: 28, alignSelf: "flex-start" }}>
+          <Key label="SIGN IN" variant="solid" onPress={() => navigation.navigate("Login")} />
+        </View>
+      </AuthLayout>
+    );
+  }
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Create account</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder="Name"
-        value={name}
-        onChangeText={setName}
-      />
-
-      <TextInput
-        style={styles.input}
-        placeholder="Email"
+    <AuthLayout title="CREATE ACCOUNT">
+      <Field label="NAME" value={name} onChangeText={setName} textContentType="name" />
+      <Field
+        label="E-MAIL"
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="email-address"
+        textContentType="emailAddress"
       />
-
-      <TextInput
-        style={styles.input}
-        placeholder="Password"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-      />
-
-      <Button title="Register" onPress={register} />
-
-      <Button
-        title="Already have an account"
-        onPress={() => navigation.navigate("Login")}
-      />
-
-      {message ? <Text style={styles.message}>{message}</Text> : null}
-    </View>
+      <Field label="PASSWORD (8+)" value={password} onChangeText={setPassword} secureTextEntry textContentType="newPassword" />
+      <Notice text={message} error />
+      <View style={{ marginTop: 28, alignSelf: "flex-start" }}>
+        <Key label={busy ? "..." : "CREATE"} variant="solid" onPress={register} disabled={busy} />
+      </View>
+      <View style={{ marginTop: 20, marginLeft: -14 }}>
+        <Key label="BACK TO SIGN IN" grey onPress={() => navigation.navigate("Login")} />
+      </View>
+    </AuthLayout>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 15,
-    backgroundColor: "#121212",
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: "bold",
-    color: "#fff",
-  },
-  input: {
-    width: 250,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: "#333",
-    borderRadius: 5,
-    backgroundColor: "#1e1e1e",
-    color: "#fff",
-  },
-  message: {
-    color: "#fff",
-  },
-});

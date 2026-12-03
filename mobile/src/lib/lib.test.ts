@@ -17,6 +17,7 @@ describe("format", () => {
   it("additionne les minutes", () => {
     assert.equal(formatTotalMinutes([1800, 1620]), "57 MIN");
     assert.equal(formatTotalMinutes([]), "0 MIN");
+    assert.equal(formatTotalMinutes([100]), "2 MIN"); // 1 min 40 s : arrondi au plus proche
   });
 
   it("numérote sur deux chiffres", () => assert.equal(pad2(3), "03"));
@@ -84,5 +85,21 @@ describe("jwt", () => {
   it("renvoie null pour un jeton illisible", () => {
     assert.equal(userIdFromToken("n'importe quoi"), null);
     assert.equal(userIdFromToken(`h.${b64({ autre: 1 })}.s`), null);
+  });
+});
+
+import { largeCover } from "./cover";
+
+describe("cover", () => {
+  it("demande la grande version d'une pochette Deezer", () => {
+    assert.equal(
+      largeCover("https://cdn-images.dzcdn.net/images/cover/abc/250x250-000000-80-0-0.jpg"),
+      "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000-000000-80-0-0.jpg",
+    );
+  });
+
+  it("garde une adresse inconnue telle quelle, et gère l'absence de pochette", () => {
+    assert.equal(largeCover("https://exemple.org/a.jpg"), "https://exemple.org/a.jpg");
+    assert.equal(largeCover(null), null);
   });
 });
