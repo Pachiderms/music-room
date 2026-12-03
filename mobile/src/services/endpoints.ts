@@ -21,6 +21,7 @@ export function createApi(http: Http) {
       forgotPassword: (email: string) => http.post("/auth/forgot-password", { email }),
       resetPassword: (token: string, password: string) =>
         http.post("/auth/reset-password", { token, password }),
+      verifyEmail: (token: string) => http.post("/auth/verify-email", { token }),
       google: (idToken: string) =>
         http.post<{ token: string; user?: User }>("/auth/google", { idToken }),
       logout: () => http.post("/auth/logout"),

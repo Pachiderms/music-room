@@ -31,22 +31,27 @@ export function LibraryScreen({ navigation }: Props) {
 
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
-  const [isPublic, setIsPublic] = useState(false);
+  const [isPublic, setIsPublic] = useState(true); // publique par défaut (sujet) ; le choix reste libre
   const [formError, setFormError] = useState("");
 
   // Rechargé à chaque retour sur l'écran (playlist créée, supprimée ou rendue privée ailleurs).
-  useFocusEffect(
-    useCallback(() => {
-      api.playlists
-        .mine()
-        .then((list) => {
-          setPlaylists(list);
-          setError("");
-        })
-        .catch((e) => setError(e instanceof ApiError ? e.message : "Chargement impossible."))
-        .finally(() => setLoading(false));
-    }, []),
-  );
+  const load = useCallback(() => {
+    return api.playlists
+      .mine()
+      .then((list) => {
+        setPlaylists(list);
+        setError("");
+      })
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Chargement impossible."))
+      .finally(() => setLoading(false));
+  }, []);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    load().finally(() => setRefreshing(false));
+  };
 
   async function create() {
     if (!title.trim()) return setFormError("Donnez un titre à la playlist.");
@@ -66,7 +71,7 @@ export function LibraryScreen({ navigation }: Props) {
   const open = (id: string) => navigation.navigate("Room", { playlistId: id });
 
   return (
-    <Screen scroll bottomInset={current ? MINI_HEIGHT : 0}>
+    <Screen scroll bottomInset={current ? MINI_HEIGHT : 0} onRefresh={refresh} refreshing={refreshing}>
       <TopBar title="MUSIC ROOM" right={{ label: asIndex ? "OBJECTS" : "INDEX", onPress: () => setAsIndex(!asIndex) }} />
 
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: EDGE, marginTop: 6 }}>

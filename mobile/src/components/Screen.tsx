@@ -1,5 +1,5 @@
 import React from "react";
-import { ScrollView, StyleProp, StyleSheet, View, ViewStyle } from "react-native";
+import { RefreshControl, ScrollView, StyleProp, StyleSheet, View, ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors, space } from "../theme";
@@ -10,10 +10,13 @@ interface ScreenProps {
   // Place laissée en bas pour le mini-lecteur persistant.
   bottomInset?: number;
   style?: StyleProp<ViewStyle>;
+  // Tirer pour rafraîchir (écrans à défilement) : le fond reste celui du back-end.
+  onRefresh?: () => void;
+  refreshing?: boolean;
 }
 
 // Fond « papier » + marge haute sous l'encoche. Tous les écrans du jeu clair passent par là.
-export function Screen({ children, scroll, bottomInset = 0, style }: ScreenProps) {
+export function Screen({ children, scroll, bottomInset = 0, style, onRefresh, refreshing = false }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const padTop = Math.max(insets.top, 12) + 8;
 
@@ -21,8 +24,11 @@ export function Screen({ children, scroll, bottomInset = 0, style }: ScreenProps
     return (
       <ScrollView
         style={styles.root}
-        contentContainerStyle={[{ paddingTop: padTop, paddingBottom: bottomInset + 40 }, style]}
+        // Dernière ligne jamais sous la barre de gestes, ni sous le clavier (iOS).
+        contentContainerStyle={[{ paddingTop: padTop, paddingBottom: bottomInset + 40 + insets.bottom }, style]}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} /> : undefined}
       >
         {children}
       </ScrollView>

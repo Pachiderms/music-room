@@ -46,6 +46,9 @@ export function RegisterScreen({ navigation }: Props) {
         <View style={{ marginTop: 28, alignSelf: "flex-start" }}>
           <Key label="SIGN IN" variant="solid" onPress={() => navigation.navigate("Login")} />
         </View>
+        <View style={{ marginTop: 12, marginLeft: -14 }}>
+          <Key label="ENTER VERIFICATION TOKEN" grey onPress={() => navigation.navigate("VerifyEmail", {})} />
+        </View>
       </AuthLayout>
     );
   }

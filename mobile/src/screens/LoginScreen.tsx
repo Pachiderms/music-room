@@ -18,6 +18,7 @@ export function LoginScreen({ navigation }: Props) {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [unverified, setUnverified] = useState(false);
 
   async function login() {
     if (!email.trim() || !password) {
@@ -26,10 +27,13 @@ export function LoginScreen({ navigation }: Props) {
     }
     setBusy(true);
     setMessage("");
+    setUnverified(false);
     try {
       const result = await api.auth.login(email.trim(), password);
       await signIn(result.token, result.user); // la navigation bascule toute seule
     } catch (e) {
+      // « Email not verified » est le message exact du back-end pour un compte non validé.
+      if (e instanceof ApiError && /not verified/i.test(e.message)) setUnverified(true);
       setMessage(e instanceof ApiError ? e.message : "Connexion impossible.");
       setBusy(false);
     }
@@ -55,6 +59,11 @@ export function LoginScreen({ navigation }: Props) {
         onSubmitEditing={login}
       />
       <Notice text={message} error />
+      {unverified ? (
+        <View style={{ marginTop: 4, marginLeft: -14 }}>
+          <Key label="ENTER VERIFICATION TOKEN" grey onPress={() => navigation.navigate("VerifyEmail", {})} />
+        </View>
+      ) : null}
 
       <View style={{ marginTop: 28, alignSelf: "flex-start" }}>
         <Key label={busy ? "..." : "SIGN IN"} variant="solid" onPress={login} disabled={busy} />

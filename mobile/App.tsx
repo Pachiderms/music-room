@@ -21,6 +21,7 @@ import { PlayerScreen } from "./src/screens/PlayerScreen";
 import { RegisterScreen } from "./src/screens/RegisterScreen";
 import { ResetPasswordScreen } from "./src/screens/ResetPasswordScreen";
 import { RoomScreen } from "./src/screens/RoomScreen";
+import { VerifyEmailScreen } from "./src/screens/VerifyEmailScreen";
 import { SearchScreen } from "./src/screens/SearchScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { colors } from "./src/theme";
@@ -39,6 +40,7 @@ const linking = {
       ForgotPassword: "forgot-password",
       ResetPassword: "reset-password",
       Settings: "settings",
+      VerifyEmail: "verify-email",
     },
   },
 };
@@ -84,6 +86,7 @@ function Navigation() {
               <Stack.Screen name="Members" component={MembersScreen} />
               <Stack.Screen name="Account" component={AccountScreen} />
               <Stack.Screen name="Settings" component={SettingsScreen} />
+              <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
               <Stack.Screen name="Player" component={PlayerScreen} options={{ animation: "slide_from_bottom" }} />
               <Stack.Screen name="Cinema" component={CinemaScreen} options={{ animation: "fade", presentation: "fullScreenModal" }} />
               <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
@@ -93,6 +96,7 @@ function Navigation() {
               <Stack.Screen name="Login" component={LoginScreen} />
               <Stack.Screen name="Register" component={RegisterScreen} />
               <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+              <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
               <Stack.Screen name="Settings" component={SettingsScreen} />
               <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
             </>
