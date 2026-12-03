@@ -39,7 +39,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | Exigence | État | Détail |
 | --- | --- | --- |
 | Édition temps réel | 🟡 | Ajout et suppression diffusés par Socket.IO. |
-| Déplacer des morceaux | ❌ | Aucune route de déplacement : l'ordre ne change que par les votes. |
+| Déplacer des morceaux | ❌ | Aucune route de déplacement : l'ordre ne change que par les votes. Interface mobile prête (drapeau `reorder`), contrat proposé : `docs/frontend-backend-contracts.md` §2. |
 | Visibilité publique / privée | ✅ | Playlist privée réservée au propriétaire et aux membres. |
 | Licence d'édition réservée aux invités | 🟡 | Une playlist publique est modifiable par tout non-membre ; pas de réglage pour la restreindre. |
 | Trouver les playlists publiques ou partagées | ❌ | La liste ne renvoie que les playlists possédées. |
@@ -63,7 +63,7 @@ Non vérifié : build Docker, lancement de l'application, parcours Android / iOS
 | --- | --- | --- |
 | Back-end source de vérité (V.3) | 🟡 | Les modifications passent par l'API ; les métadonnées des morceaux sont reprises du client sans contrôle. |
 | Documentation de l'API (V.4) | ❌ | Pas de Swagger / OpenAPI ; choix REST + JSON à justifier. |
-| Adresse du back-end configurable (V.5) | 🟡 | `EXPO_PUBLIC_API_URL`, fixée au lancement ; pas de réglage dans l'application. |
+| Adresse du back-end configurable (V.5) | ✅ | Écran Settings du mobile (avant et après connexion) ; `EXPO_PUBLIC_API_URL` reste la valeur par défaut. Testé en navigateur contre le vrai back-end ; non testé sur appareil réel. |
 | Authentification sociale mobile (V.5) | 🟡 | Google natif ; non vérifiée sur appareil. |
 | Protection des données (V.6) | ✅ | JWT vérifié (HS256) et session révocable, rôles contrôlés dans les services, validation de toutes les entrées REST et Socket.IO, aucune fuite de hash ni de détail interne. Tests à l'appui (étape 3). |
 | Force brute, vol de session (V.6) | 🟡 | Limitation de débit partagée entre instances (en base), révocation des jetons à la déconnexion et au reset. Le mobile appelle la déconnexion (étape 3 bis). Reste : pas de refresh token. |
@@ -492,13 +492,13 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 
 **Limites et écarts avec le prototype** (rien n'est simulé) :
 
-- **Aucun son.** Le back-end ne stocke et ne renvoie que le lien de la page Deezer (`url`), pas l'extrait audio de 30 s. Le Player n'a donc ni lecture / pause, ni règle de temps, ni temps écoulé, ni égaliseur, ni « versions ». Le bouton central ouvre le morceau chez Deezer ; PREV / NEXT parcourent la file d'attente. Le Cinema Mode n'a pas non plus de barre de progression. **Pour activer la lecture il faut une décision de l'équipe** : option A, le back-end renvoie et stocke le champ `preview` de Deezer (DTO, validation, colonne `previewUrl`, migration) puis le mobile lit avec `expo-audio` ; option B, le mobile interroge directement `api.deezer.com/track/<providerId>` (aucun changement de back-end, mais le client contourne la règle « back-end référence » et ne marche pas sur le web, faute de CORS). Non réalisé en attendant la validation.
+- **Son : voir la section « Frontend, phase finale » ci-dessous.** Le lecteur existe désormais (`expo-audio`) et joue la `previewUrl` que le back-end fournira (option A retenue) ; tant que le champ n'existe pas, chaque morceau est affiché « NO AUDIO ».
 - **Pas de découverte** : `GET /api/users/playlists` ne renvoie que les playlists dont on est propriétaire ; une playlist partagée ou publique ne s'ouvre que par lien profond (`/playlist/<id>`). Le filtre « OBJECTS / INDEX » et les filtres ALL / PUBLIC / PRIVATE portent sur ces seules playlists.
 - **Membres** : `GET /api/playlists/:id/members` est réservé au propriétaire, donc seul le propriétaire voit les contributeurs ; les autres voient leur rôle (`YOU: VOTER`). Les noms des votants ne sont pas disponibles côté API.
 - **Pas de déplacement manuel de morceaux** (aucune route, voir « Conformité ») ni de Music Control Delegation, de licences lieu / horaire, d'amis, de profil, de liaison de compte social : absents du back-end.
 - Grain de pellicule, sous-titres et vignette du Cinema Mode du prototype non reproduits (pas de donnée réelle pour les sous-titres). L'ouverture « clip-path » du prototype est approchée par un zoom et des bandes qui se ferment.
 - Pochette du Cinema Mode : le back-end stocke `cover_medium` (250 px) ; l'application demande la version 1000 px par la même adresse Deezer (`lib/cover.ts`), avec repli sur l'originale en cas d'échec. Non vérifié contre Deezer réel.
-- Connexion Google : le bouton existe sur mobile natif seulement (inchangé) ; adresse du back-end toujours fixée au lancement (`EXPO_PUBLIC_API_URL`), affichée dans Account.
+- Connexion Google : le bouton existe sur mobile natif seulement (inchangé). L'adresse du back-end est réglable dans l'application (écran Settings, phase finale).
 - Recherche : appel Deezer **non testé** ici (hôte bloqué dans l'environnement de développement) ; ajout testé avec des morceaux saisis directement par l'API.
 
 **Alternatives écartées** : WebView du prototype (interdit, non natif) ; `react-native-svg` pour dessiner les objets (dépendance de plus, les `View` suffisent) ; bibliothèque d'état (Redux, Zustand) : deux contextes React suffisent ; `socket.io` en singleton global (l'ancienne version rejoignait la room une seule fois, sans reprise après coupure) ; mise à jour optimiste des votes (le back-end renvoie la liste classée, plus simple et toujours juste).
@@ -510,3 +510,72 @@ Pistes compatibles avec le coût de 0 € (à trancher) : vérifier *Billing & p
 - Détecteur de secrets : aucun secret. Le `backend/.env` local de test est ignoré par git.
 
 **Mutations** (6, annulées, aucune commitée) : le vote ne déplace plus l'ancien vote (2 échecs) ; un `VOTER` peut modifier (1) ; déconnexion sur 401 sans jeton (1) ; retrait comparé à l'id de ligne plutôt qu'à l'id du morceau (1) ; mauvaise URL de retrait de morceau (1) : détectées. La sixième (`round` remplacé par `floor` dans `formatTotalMinutes`) a **survécu** ; un test de frontière (`100 s → 2 MIN`) a été ajouté, la mutation est désormais détectée.
+
+### Frontend, phase finale (2026-12-03, branche `frontend/design`)
+
+**Périmètre** : strictement le mobile (`mobile/`) et la documentation. Le back-end (code, schéma, migrations, services, routes, configuration) n'a **pas** été modifié. Services retenus : **Music Track Vote** et **Music Playlist Editor** (Music Control Delegation hors périmètre). Les routes manquantes sont décrites comme **propositions à relire** dans [`docs/frontend-backend-contracts.md`](frontend-backend-contracts.md).
+
+**Ce qui a été ajouté**
+
+- **Lecteur audio réel** (`expo-audio`, `PlayerContext`) : une seule instance partagée par le Player, le mini-lecteur et le Cinema Mode, donc la lecture continue quand on change d'écran. Lecture / pause, précédent (recommence si > 3 s) / suivant, seek par la règle (glisser), progression et durée **réelles** (`--:--` tant qu'elles sont inconnues), enchaînement automatique sur le morceau suivant **dans l'ordre du back-end** (file à jour par Socket.IO, morceaux sans extrait sautés), une nouvelle tentative avec une URL fraîche si la source échoue puis message d'erreur. Aucun son ni progression simulés. Source : `track.previewUrl`, fournie par le back-end (option A) ; sans elle : « NO AUDIO ». Logique pure et testée : `lib/playback.ts`. Le mobile n'appelle jamais Deezer. Lecture en arrière-plan non activée (demande un build natif).
+- **Adresse du back-end réglable** (exigence V.5) : écran **Settings** (avant et après connexion). Saisie validée (`lib/apiUrl.ts` : http / https, sans identifiants, `/api` final retiré), **TEST** (le serveur doit répondre comme le back-end Music Room, `services/backendCheck.ts`), **SAVE**, **RESET** vers la valeur par défaut (`EXPO_PUBLIC_API_URL`, inchangée). REST, Socket.IO et la déconnexion relisent l'adresse courante à chaque usage (`config.ts`, `BackendContext`). **Changer d'adresse déconnecte d'abord l'utilisateur** : une session (jeton JWT) appartient à un serveur ; le serveur d'origine révoque le jeton, ou le jeton est simplement oublié s'il est injoignable. Les requêtes portent plateforme / appareil / version (déjà en place ; le test de l'adresse aussi).
+- **Comptes** : écran **VerifyEmail** (lien profond `verify-email?token=` ou jeton collé à la main : le lien envoyé par le back-end pointe vers `localhost:3000`) ; la connexion d'un compte non validé propose d'aller le valider ; création de playlist **publique par défaut** (sujet) ; tirer pour rafraîchir la bibliothèque ; marge basse et clavier gérés dans `Screen`.
+- **Interfaces prêtes mais éteintes** (drapeaux `EXPO_PUBLIC_FEATURES`, tous faux par défaut, « UNAVAILABLE » affiché sinon, aucune requête vers une route absente) : déplacement de morceaux (↑ ↓ en mode EDIT), découverte paginée (DISCOVER), profil à trois niveaux + genres musicaux, amis, événements (licence EVERYONE / INVITED / GEO + TIME, fenêtre horaire, lieu et rayon, **autorisation de localisation demandée au premier usage** avec `expo-location`, position envoyée avec le vote), rattachement Google. Les formulaires valident la cohérence (`lib/events.ts`, `lib/profile.ts`) ; le back-end reste seul juge des droits.
+- Dépendances ajoutées : `expo-audio`, `expo-location`, et `expo-asset` épinglé en `~57.0` (sans cela npm installait la version 58, incompatible avec le SDK 57 : le bundle web ne compilait plus). Plugin `expo-location` déclaré dans `app.json` (message d'autorisation iOS).
+
+**Décisions**
+
+- Un seul lecteur audio, au-dessus des écrans (contexte), plutôt qu'un lecteur par écran : sinon la lecture coupe à la navigation.
+- Drapeaux manuels (`features.ts`) plutôt que détection automatique par essai des routes : un 404 n'est pas un signal fiable, et un écran qui « essaie » une route absente ressemble à une fonction qui marche.
+- Changer d'adresse force la déconnexion : évite d'envoyer un jeton d'un serveur à un autre.
+- Le TEST d'adresse s'appuie sur le 404 JSON `{ "error": "Route introuvable." }` du back-end faute de route de santé (à remplacer, voir contrats §8).
+- Alternatives écartées : appeler Deezer depuis le mobile (contourne « le back-end est la référence » et échoue sur le web faute de CORS) ; bibliothèque de dates pour le formulaire d'événement (saisie `AAAA-MM-JJ HH:MM`, plus simple, moins agréable) ; sélecteur de carte pour le lieu (dépendance lourde ; le lieu est la position actuelle de l'organisateur).
+
+**Audit du frontend face au sujet (v6)**
+
+| Exigence | État mobile | Branché au back-end existant ? |
+| --- | --- | --- |
+| Inscription, connexion, validation e-mail, mot de passe oublié (V.1) | ✅ écrans complets avec chargement, validation, erreurs | oui (la validation par lien exige la saisie manuelle du jeton) |
+| Connexion Google | 🟡 mobile natif seulement, non vérifiée sur appareil ; pas de bouton web | oui (`/auth/google`) |
+| Lier Google à un compte | 🟡 interface prête, éteinte | non : route à créer (contrats §7) |
+| Profil public / amis / privé, préférences, amis | 🟡 interfaces prêtes, éteintes | non (contrats §5, §6) |
+| Playlist Editor : créer, public / privé, ajouter, retirer | ✅ | oui |
+| Playlist Editor : déplacer un morceau | 🟡 interface prête, éteinte | non (contrats §2) |
+| Playlist Editor : édition collaborative en temps réel | ✅ Socket.IO (ajout, retrait, classement) | oui |
+| Playlist Editor : licence d'édition, invitations | 🟡 rôles `COLLABORATOR` / `VOTER` par e-mail (propriétaire) ; pas de licence | partiel |
+| Playlist Editor : découverte des playlists publiques / partagées | 🟡 interface prête, éteinte | non (contrats §3) |
+| Track Vote : proposer, voter, classement en temps réel | ✅ un vote par playlist, bascule, classement du serveur | oui |
+| Track Vote : événements, licence invités, lieu + plage horaire | 🟡 interface prête (formulaire, localisation, vote avec position), éteinte | non (contrats §4) |
+| Lecture / file d'attente suivant l'ordre du serveur | ✅ avec `previewUrl` ; sinon « NO AUDIO » | non : `previewUrl` à fournir (contrats §1) |
+| Adresse du back-end configurable (V.5) | ✅ écran Settings | oui |
+| Journal des actions : plateforme, appareil, version (V.6) | ✅ en-têtes sur chaque requête REST et auth Socket.IO ; vérifié dans le journal du vrai back-end (`platform: web`) | oui |
+| Protection : accès limité à ses données (V.6) | ✅ côté mobile : 401 → retour à la connexion, droits masqués ; le contrôle reste au back-end | oui |
+| Music Control Delegation | hors périmètre | — |
+
+**Tests (état réel)**
+
+| Niveau | Résultat |
+| --- | --- |
+| `npx tsc --noEmit` (mobile) | correct |
+| `npm test` (mobile, logique pure) | **85 tests**, 85 réussis (52 avant la phase finale) |
+| Export web (`expo export --platform web`) | correct, avec et sans drapeaux |
+| **Contre le vrai back-end** (Chromium 390 × 844, PostgreSQL 16 local, SMTP local de capture) : réglage d'adresse (refus d'une adresse sans schéma, serveur injoignable, autre serveur, `/api` retiré), REST et Socket.IO sur l'adresse réglée, compte non validé puis jeton faux puis vrai jeton (lien reçu par e-mail), connexion, création publique par défaut, ajout en direct de morceaux par un autre client, écrans « UNAVAILABLE » sans requête vers les routes absentes, Player « NO AUDIO », changement d'adresse connecté = déconnexion + jeton effacé | 28 vérifications réussies, aucune erreur console |
+| **Avec un serveur simulé** (`mock`, implémente les contrats proposés et sert de vrais fichiers audio WAV) : lecture réelle (position qui avance, pause qui fige, seek, fin de morceau → suivant, saut d'un morceau sans extrait, lecture conservée avec le mini-lecteur), source cassée → erreur, déplacement manuel + second client mis à jour par Socket.IO, vote avec position, découverte paginée, profil, amis, création d'événement GEO + TIME (corps envoyé vérifié) | 25 vérifications réussies. **À ne pas confondre avec une validation du back-end** : ces routes n'existent pas. |
+| Appareil Android / iOS réel, Expo Go, build natif | **non fait** : aucune lecture audio native, aucune autorisation de localisation native, aucun Google Sign-In, aucun clavier / encoche réels n'ont été vérifiés |
+| Recherche Deezer | non testée (hôte bloqué ici) |
+
+Vérifications faites dans un navigateur avec Playwright ; scripts et serveur simulé versionnés dans `mobile/e2e/` (voir son `README.md` pour les rejouer ; Playwright n'est pas une dépendance du projet).
+
+**Mutations** (annulées, aucune commitée) : 13 mutations sur la logique ajoutée (adresse : identifiants tolérés, suffixe `/api` conservé, schéma non exigé ; test du back-end : statut non contrôlé, JSON sans `error` accepté ; drapeaux tous allumés ; événement : rayon minimal, fin = début, contrôles hors GEO + TIME ; déplacement dans le mauvais sens ; genres : doublons, nombre non borné ; client HTTP : adresse figée). 12 détectées d'emblée ; « statut non contrôlé » avait **survécu** (un test avec un autre statut + JSON `{ error }` a été ajouté, la mutation est désormais détectée).
+
+**Limites restantes**
+
+- Aucune lecture audio ne peut être entendue avec le back-end actuel (pas de `previewUrl`).
+- Les interfaces à drapeau ont été exercées uniquement contre le serveur simulé.
+- Pas de lecture en arrière-plan, pas de notification de lecture sur l'écran verrouillé.
+- Le formulaire d'événement saisit les dates à la main (`AAAA-MM-JJ HH:MM`, heure locale).
+- Pas d'écran pour la licence d'édition ni pour accepter une invitation.
+- Le rejet `NotSupportedError` d'`HTMLAudio.play()` sur une source illisible apparaît dans la console du navigateur (web seulement).
+- Les erreurs du back-end sont affichées en français, l'interface en anglais capitales (choix de Concept G).
+
+**À faire côté back-end** (détails et formes : `docs/frontend-backend-contracts.md`) : `previewUrl` ; déplacement de morceau ; découverte paginée ; champs d'événement et vote avec position ; profil ; amis ; liaison Google ; liens d'e-mail non codés en dur, renvoi du lien de validation, route de santé, `null` accepté pour `album` / `coverImageUrl`, liste des membres visible par les membres.
