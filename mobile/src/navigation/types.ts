@@ -5,6 +5,7 @@ export type RootStackParamList = {
   Register: undefined;
   ForgotPassword: undefined;
   ResetPassword: { token?: string };
+  Settings: undefined; // aussi disponible avant connexion
   // Après connexion
   Library: undefined;
   Room: { playlistId: string };

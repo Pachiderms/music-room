@@ -8,7 +8,7 @@ import { TopBar } from "../components/TopBar";
 import { Hair, Key, SectionLabel, Txt } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { usePlayer } from "../context/PlayerContext";
-import { API_URL } from "../config";
+import { useBackend } from "../context/BackendContext";
 import { RootStackParamList } from "../navigation/types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Account">;
@@ -16,6 +16,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "Account">;
 export function AccountScreen({ navigation }: Props) {
   const { user, userId, signOut } = useAuth();
   const { current, clear } = usePlayer();
+  const { apiUrl, isDefault } = useBackend();
 
   async function leave() {
     clear();
@@ -30,11 +31,12 @@ export function AccountScreen({ navigation }: Props) {
       <Line label="E-MAIL" value={user?.email ?? "—"} raw />
       <Line label="ID" value={userId ?? "—"} raw />
       <SectionLabel title="SERVER" />
-      <Line label="API" value={API_URL} raw />
+      <Line label="API" value={apiUrl} raw />
+      <Line label="SOURCE" value={isDefault ? "DEFAULT" : "SET IN APP"} />
       <Hair />
-      <Txt grey size={10} style={{ paddingHorizontal: EDGE, paddingTop: 10 }}>
-        L'adresse du back-end se règle avec EXPO_PUBLIC_API_URL au lancement (voir docs/avancement.md).
-      </Txt>
+      <View style={{ paddingHorizontal: EDGE - 14, marginTop: 12, alignSelf: "flex-start" }}>
+        <Key label="CHANGE ADDRESS" grey onPress={() => navigation.navigate("Settings")} />
+      </View>
       <View style={{ paddingHorizontal: EDGE - 14, marginTop: 28, alignSelf: "flex-start" }}>
         <Key label="SIGN OUT" variant="outline" onPress={leave} style={{ marginLeft: 14 }} />
       </View>

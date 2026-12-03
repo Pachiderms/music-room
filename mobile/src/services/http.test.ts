@@ -122,3 +122,15 @@ describe("routes de l'API", () => {
     assert.equal(await urlAndMethod((a) => a.playlists.mine()), "GET /api/users/playlists");
   });
 });
+
+describe("adresse du back-end modifiable", () => {
+  it("relit l'adresse à chaque requête quand elle est fournie par une fonction", async () => {
+    const calls: Call[] = [];
+    let base = "http://a/api";
+    const http = createHttp({ baseUrl: () => base, fetchFn: fakeFetch(200, {}, calls), getToken: () => null });
+    await http.get("/x");
+    base = "http://b/api";
+    await http.get("/x");
+    assert.deepEqual(calls.map((c) => c.url), ["http://a/api/x", "http://b/api/x"]);
+  });
+});

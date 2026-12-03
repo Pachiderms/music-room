@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { apiFetch } from "../api";
-import { API_BASE_URL } from "../config";
+import { getApiBaseUrl } from "../config";
 import { userIdFromToken } from "../lib/jwt";
 import { logout, TOKEN_KEY } from "../session";
 import { setApiToken, setSessionExpiredHandler } from "../services/api";
@@ -52,7 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Déconnexion volontaire : le serveur révoque la session, puis on efface tout en local.
   const signOut = useCallback(async () => {
-    await logout({ storage: AsyncStorage, fetchFn: apiFetch, apiBaseUrl: API_BASE_URL });
+    await logout({ storage: AsyncStorage, fetchFn: apiFetch, apiBaseUrl: getApiBaseUrl() });
     await AsyncStorage.removeItem(USER_KEY);
     setApiToken(null);
     setToken(null);

@@ -11,7 +11,7 @@ export class ApiError extends Error {
 }
 
 export interface HttpOptions {
-  baseUrl: string;
+  baseUrl: string | (() => string); // une fonction permet de changer d'adresse en cours d'exécution
   fetchFn: typeof fetch;
   getToken: () => string | null;
   // Appelé quand le serveur refuse un jeton qu'on lui a envoyé (expiré, révoqué).
@@ -21,6 +21,8 @@ export interface HttpOptions {
 export type Http = ReturnType<typeof createHttp>;
 
 export function createHttp({ baseUrl, fetchFn, getToken, onUnauthorized }: HttpOptions) {
+  const base = () => (typeof baseUrl === "function" ? baseUrl() : baseUrl);
+
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const token = getToken();
     const headers: Record<string, string> = {};
@@ -29,7 +31,7 @@ export function createHttp({ baseUrl, fetchFn, getToken, onUnauthorized }: HttpO
 
     let response: Response;
     try {
-      response = await fetchFn(`${baseUrl}${path}`, {
+      response = await fetchFn(`${base()}${path}`, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),

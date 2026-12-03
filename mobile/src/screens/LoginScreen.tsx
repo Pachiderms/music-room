@@ -69,6 +69,7 @@ export function LoginScreen({ navigation }: Props) {
           <Key label="CREATE ACCOUNT" grey onPress={() => navigation.navigate("Register")} />
           <Key label="FORGOT PASSWORD" grey onPress={() => navigation.navigate("ForgotPassword")} />
         </View>
+        <Key label="SERVER SETTINGS" grey onPress={() => navigation.navigate("Settings")} />
       </View>
     </AuthLayout>
   );

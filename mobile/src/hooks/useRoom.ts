@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { io, Socket } from "socket.io-client";
 
 import { getClientInfo } from "../api";
-import { API_URL } from "../config";
+import { getApiUrl } from "../config";
 import { useAuth } from "../context/AuthContext";
 import {
   applyReordered,
@@ -50,7 +50,7 @@ export function useRoom(playlistId: string | null) {
   useEffect(() => {
     if (!playlistId || !token) return;
 
-    const socket = io(API_URL, { auth: { token, client: getClientInfo() } });
+    const socket = io(getApiUrl(), { auth: { token, client: getClientInfo() } });
     socketRef.current = socket;
 
     socket.on("connect", () => {

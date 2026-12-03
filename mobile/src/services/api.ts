@@ -1,7 +1,7 @@
 // Instance de l'API branchée sur React Native : adresse du back-end, en-têtes d'identification
 // du client (journal serveur) et jeton de la session courante.
 
-import { API_BASE_URL } from "../config";
+import { getApiBaseUrl } from "../config";
 import { apiFetch } from "../api";
 import { createApi } from "./endpoints";
 import { createHttp } from "./http";
@@ -20,7 +20,7 @@ export function setSessionExpiredHandler(handler: (() => void) | null) {
 
 export const api = createApi(
   createHttp({
-    baseUrl: API_BASE_URL,
+    baseUrl: getApiBaseUrl, // relue à chaque requête : l'adresse peut changer dans les réglages
     fetchFn: apiFetch,
     getToken: () => currentToken,
     onUnauthorized: () => onSessionExpired?.(),
